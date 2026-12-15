@@ -1,0 +1,207 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@font-face {
+  font-family: 'Outfit';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/outfit-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Outfit';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/outfit-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  color-scheme: light;
+  --canvas: #e6ebf3;
+  --paper: #ffffff;
+  --ink: #0f172a;
+  --mute: #64748b;
+  --line: #e2e8f0;
+  --navy: #0b1220;
+  --navy-mid: #1e293b;
+  --orange: #f97316;
+  --focus: rgba(249, 115, 22, 0.22);
+}
+
+::selection {
+  background: rgba(249, 115, 22, 0.22);
+  color: #0f172a;
+}
+
+:focus-visible {
+  outline: 2px solid #f97316;
+  outline-offset: 2px;
+}
+
+html,
+body,
+main,
+.no-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+main::-webkit-scrollbar,
+.no-scrollbar::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+html::-webkit-scrollbar-thumb,
+body::-webkit-scrollbar-thumb,
+main::-webkit-scrollbar-thumb,
+.no-scrollbar::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(900px 320px at 92% -8%, rgba(249, 115, 22, 0.07), transparent 55%),
+    radial-gradient(700px 280px at 0% 0%, rgba(14, 165, 233, 0.06), transparent 50%),
+    var(--canvas);
+  color: var(--ink);
+  font-family: 'Outfit', 'Segoe UI', sans-serif;
+  letter-spacing: -0.015em;
+  font-feature-settings: 'ss01' on, 'cv11' on;
+}
+
+input,
+button,
+select,
+textarea {
+  font: inherit;
+}
+
+main input:not([type='checkbox']):not([type='radio']),
+main select,
+main textarea,
+form input:not([type='checkbox']):not([type='radio']),
+form select,
+form textarea {
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: none;
+}
+
+main input:not([type='checkbox']):not([type='radio'])::placeholder,
+form input:not([type='checkbox']):not([type='radio'])::placeholder {
+  color: #94a3b8;
+}
+
+main input:not([type='checkbox']):not([type='radio']):focus,
+main select:focus,
+main textarea:focus,
+form input:not([type='checkbox']):not([type='radio']):focus,
+form select:focus,
+form textarea:focus {
+  border-color: #fb923c;
+  box-shadow: 0 0 0 3px var(--focus);
+  outline: none;
+}
+
+main table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+}
+
+main thead th {
+  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+main tbody td {
+  border-top: 1px solid #f1f5f9;
+  vertical-align: middle;
+}
+
+main tbody tr:hover td {
+  background: #fff7ed;
+}
+
+main tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.font-mono {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+}
+
+.surface {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.045);
+}
+
+.shadow-card {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.045);
+}
+
+.bg-navyMid {
+  background-color: var(--navy-mid);
+}
+
+.page-enter {
+  animation: rise 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #receipt,
+  #receipt *,
+  #invoice-print,
+  #invoice-print *,
+  #product-label,
+  #product-label * {
+    visibility: visible;
+  }
+  #receipt,
+  #invoice-print,
+  #product-label {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+  }
+  #product-label button {
+    display: none;
+  }
+}

@@ -1,0 +1,574 @@
+{
+  "schema_version": 1,
+  "repository": {
+    "revision": null,
+    "baseRevision": null,
+    "sourceKind": "working-tree",
+    "root": ".",
+    "url": null,
+    "language": "ts",
+    "adapter": "typescript@5.9.3",
+    "adapterRevision": 30,
+    "snapshotId": "0adff81a764d2fb110b8b27b6c48c04b61c5cce11f4032549451de2d63d3629f"
+  },
+  "grouping": {
+    "depth": 2,
+    "packageBoundaries": true,
+    "groups": []
+  },
+  "excluded": {
+    "roles": [
+      "generated",
+      "test"
+    ],
+    "files": 12
+  },
+  "modules": [
+    {
+      "id": "scripts",
+      "label": "scripts",
+      "path": "scripts",
+      "files": 1,
+      "loc": 38,
+      "fanIn": 0,
+      "fanOut": 0,
+      "instability": null,
+      "entry": [
+        "scripts/memory-dev.mjs"
+      ]
+    },
+    {
+      "id": "src",
+      "label": "src",
+      "path": "src",
+      "files": 4,
+      "loc": 140,
+      "fanIn": 3,
+      "fanOut": 3,
+      "instability": 0.5,
+      "entry": [
+        "src/config.ts",
+        "src/app.ts",
+        "src/loadEnv.ts"
+      ]
+    },
+    {
+      "id": "src-core",
+      "label": "src/core",
+      "path": "src/core",
+      "files": 18,
+      "loc": 1089,
+      "fanIn": 5,
+      "fanOut": 1,
+      "instability": 0.167,
+      "entry": [
+        "src/core/types.ts",
+        "src/core/http.ts",
+        "src/core/errors.ts"
+      ]
+    },
+    {
+      "id": "src-jobs",
+      "label": "src/jobs",
+      "path": "src/jobs",
+      "files": 1,
+      "loc": 18,
+      "fanIn": 1,
+      "fanOut": 1,
+      "instability": 0.5,
+      "entry": [
+        "src/jobs/outboxWorker.ts"
+      ]
+    },
+    {
+      "id": "src-middleware",
+      "label": "src/middleware",
+      "path": "src/middleware",
+      "files": 2,
+      "loc": 52,
+      "fanIn": 1,
+      "fanOut": 2,
+      "instability": 0.667,
+      "entry": [
+        "src/middleware/auth.ts",
+        "src/middleware/rateLimit.ts"
+      ]
+    },
+    {
+      "id": "src-modules",
+      "label": "src/modules",
+      "path": "src/modules",
+      "files": 46,
+      "loc": 5740,
+      "fanIn": 3,
+      "fanOut": 3,
+      "instability": 0.5,
+      "entry": [
+        "src/modules/accounting/service.ts",
+        "src/modules/customers/routes.ts",
+        "src/modules/customers/service.ts"
+      ]
+    },
+    {
+      "id": "src-seed",
+      "label": "src/seed",
+      "path": "src/seed",
+      "files": 3,
+      "loc": 369,
+      "fanIn": 0,
+      "fanOut": 3,
+      "instability": 1,
+      "entry": [
+        "src/seed/index.ts",
+        "src/seed/catalog.ts",
+        "src/seed/run.ts"
+      ]
+    }
+  ],
+  "fileModules": {
+    "scripts/memory-dev.mjs": "scripts",
+    "src/app.ts": "src",
+    "src/config.ts": "src",
+    "src/core/audit.ts": "src-core",
+    "src/core/auth.ts": "src-core",
+    "src/core/counters.ts": "src-core",
+    "src/core/db.ts": "src-core",
+    "src/core/errors.ts": "src-core",
+    "src/core/gstin.ts": "src-core",
+    "src/core/http.ts": "src-core",
+    "src/core/idempotency.ts": "src-core",
+    "src/core/insertOnly.ts": "src-core",
+    "src/core/logger.ts": "src-core",
+    "src/core/money.ts": "src-core",
+    "src/core/outbox.ts": "src-core",
+    "src/core/page.ts": "src-core",
+    "src/core/permissions.ts": "src-core",
+    "src/core/scope.ts": "src-core",
+    "src/core/time.ts": "src-core",
+    "src/core/txn.ts": "src-core",
+    "src/core/types.ts": "src-core",
+    "src/index.ts": "src",
+    "src/jobs/outboxWorker.ts": "src-jobs",
+    "src/loadEnv.ts": "src",
+    "src/middleware/auth.ts": "src-middleware",
+    "src/middleware/rateLimit.ts": "src-middleware",
+    "src/modules/accounting/model.ts": "src-modules",
+    "src/modules/accounting/service.ts": "src-modules",
+    "src/modules/customers/model.ts": "src-modules",
+    "src/modules/customers/routes.ts": "src-modules",
+    "src/modules/customers/service.ts": "src-modules",
+    "src/modules/identifiers/controller.ts": "src-modules",
+    "src/modules/identifiers/model.ts": "src-modules",
+    "src/modules/identifiers/routes.ts": "src-modules",
+    "src/modules/identifiers/service.ts": "src-modules",
+    "src/modules/inventory/model.ts": "src-modules",
+    "src/modules/inventory/routes.ts": "src-modules",
+    "src/modules/inventory/service.ts": "src-modules",
+    "src/modules/operations/model.ts": "src-modules",
+    "src/modules/operations/routes.ts": "src-modules",
+    "src/modules/operations/service.ts": "src-modules",
+    "src/modules/organization/controller.ts": "src-modules",
+    "src/modules/organization/model.ts": "src-modules",
+    "src/modules/organization/routes.ts": "src-modules",
+    "src/modules/organization/schema.ts": "src-modules",
+    "src/modules/organization/service.ts": "src-modules",
+    "src/modules/pos/billRoutes.ts": "src-modules",
+    "src/modules/pos/billing.ts": "src-modules",
+    "src/modules/pos/model.ts": "src-modules",
+    "src/modules/pos/service.ts": "src-modules",
+    "src/modules/pricing/model.ts": "src-modules",
+    "src/modules/pricing/service.ts": "src-modules",
+    "src/modules/products/controller.ts": "src-modules",
+    "src/modules/products/model.ts": "src-modules",
+    "src/modules/products/routes.ts": "src-modules",
+    "src/modules/products/schema.ts": "src-modules",
+    "src/modules/products/service.ts": "src-modules",
+    "src/modules/reports/routes.ts": "src-modules",
+    "src/modules/reports/service.ts": "src-modules",
+    "src/modules/sales/model.ts": "src-modules",
+    "src/modules/sales/service.ts": "src-modules",
+    "src/modules/tax/service.ts": "src-modules",
+    "src/modules/users/actor.ts": "src-modules",
+    "src/modules/users/authService.ts": "src-modules",
+    "src/modules/users/controller.ts": "src-modules",
+    "src/modules/users/defaultRoles.ts": "src-modules",
+    "src/modules/users/model.ts": "src-modules",
+    "src/modules/users/present.ts": "src-modules",
+    "src/modules/users/routes.ts": "src-modules",
+    "src/modules/users/schema.ts": "src-modules",
+    "src/modules/users/service.ts": "src-modules",
+    "src/modules/users/sessions.ts": "src-modules",
+    "src/seed/catalog.ts": "src-seed",
+    "src/seed/index.ts": "src-seed",
+    "src/seed/run.ts": "src-seed"
+  },
+  "edges": [
+    {
+      "from": "src",
+      "to": "src-core",
+      "weight": 3,
+      "kinds": {
+        "eager": 3,
+        "static": 3
+      },
+      "evidence": [
+        {
+          "file": "src/app.ts",
+          "line": 7,
+          "to": "src/core/http.ts"
+        },
+        {
+          "file": "src/index.ts",
+          "line": 4,
+          "to": "src/core/db.ts"
+        },
+        {
+          "file": "src/index.ts",
+          "line": 5,
+          "to": "src/core/logger.ts"
+        }
+      ]
+    },
+    {
+      "from": "src",
+      "to": "src-jobs",
+      "weight": 1,
+      "kinds": {
+        "eager": 1,
+        "static": 1
+      },
+      "evidence": [
+        {
+          "file": "src/index.ts",
+          "line": 6,
+          "to": "src/jobs/outboxWorker.ts"
+        }
+      ]
+    },
+    {
+      "from": "src",
+      "to": "src-modules",
+      "weight": 9,
+      "kinds": {
+        "eager": 9,
+        "static": 9
+      },
+      "evidence": [
+        {
+          "file": "src/app.ts",
+          "line": 8,
+          "to": "src/modules/identifiers/routes.ts"
+        },
+        {
+          "file": "src/app.ts",
+          "line": 9,
+          "to": "src/modules/inventory/routes.ts"
+        },
+        {
+          "file": "src/app.ts",
+          "line": 10,
+          "to": "src/modules/organization/routes.ts"
+        },
+        {
+          "file": "src/app.ts",
+          "line": 11,
+          "to": "src/modules/pos/billRoutes.ts"
+        },
+        {
+          "file": "src/app.ts",
+          "line": 12,
+          "to": "src/modules/customers/routes.ts"
+        }
+      ]
+    },
+    {
+      "from": "src-core",
+      "to": "src",
+      "weight": 4,
+      "kinds": {
+        "eager": 4,
+        "static": 4
+      },
+      "evidence": [
+        {
+          "file": "src/core/auth.ts",
+          "line": 4,
+          "to": "src/config.ts"
+        },
+        {
+          "file": "src/core/db.ts",
+          "line": 2,
+          "to": "src/config.ts"
+        },
+        {
+          "file": "src/core/http.ts",
+          "line": 6,
+          "to": "src/config.ts"
+        },
+        {
+          "file": "src/core/logger.ts",
+          "line": 1,
+          "to": "src/config.ts"
+        }
+      ]
+    },
+    {
+      "from": "src-jobs",
+      "to": "src-core",
+      "weight": 2,
+      "kinds": {
+        "eager": 2,
+        "static": 2
+      },
+      "evidence": [
+        {
+          "file": "src/jobs/outboxWorker.ts",
+          "line": 1,
+          "to": "src/core/logger.ts"
+        },
+        {
+          "file": "src/jobs/outboxWorker.ts",
+          "line": 2,
+          "to": "src/core/outbox.ts"
+        }
+      ]
+    },
+    {
+      "from": "src-middleware",
+      "to": "src-core",
+      "weight": 3,
+      "kinds": {
+        "eager": 3,
+        "static": 3
+      },
+      "evidence": [
+        {
+          "file": "src/middleware/auth.ts",
+          "line": 1,
+          "to": "src/core/errors.ts"
+        },
+        {
+          "file": "src/middleware/auth.ts",
+          "line": 2,
+          "to": "src/core/http.ts"
+        },
+        {
+          "file": "src/middleware/rateLimit.ts",
+          "line": 2,
+          "to": "src/core/errors.ts"
+        }
+      ]
+    },
+    {
+      "from": "src-middleware",
+      "to": "src-modules",
+      "weight": 1,
+      "kinds": {
+        "eager": 1,
+        "static": 1
+      },
+      "evidence": [
+        {
+          "file": "src/middleware/auth.ts",
+          "line": 4,
+          "to": "src/modules/users/authService.ts"
+        }
+      ]
+    },
+    {
+      "from": "src-modules",
+      "to": "src",
+      "weight": 1,
+      "kinds": {
+        "eager": 1,
+        "static": 1
+      },
+      "evidence": [
+        {
+          "file": "src/modules/users/controller.ts",
+          "line": 2,
+          "to": "src/config.ts"
+        }
+      ]
+    },
+    {
+      "from": "src-modules",
+      "to": "src-core",
+      "weight": 97,
+      "kinds": {
+        "eager": 80,
+        "static": 97,
+        "typeOnly": 17
+      },
+      "evidence": [
+        {
+          "file": "src/modules/accounting/model.ts",
+          "line": 2,
+          "to": "src/core/insertOnly.ts"
+        },
+        {
+          "file": "src/modules/accounting/service.ts",
+          "line": 2,
+          "to": "src/core/counters.ts"
+        },
+        {
+          "file": "src/modules/accounting/service.ts",
+          "line": 3,
+          "to": "src/core/errors.ts"
+        },
+        {
+          "file": "src/modules/customers/routes.ts",
+          "line": 4,
+          "to": "src/core/http.ts"
+        },
+        {
+          "file": "src/modules/customers/routes.ts",
+          "line": 5,
+          "to": "src/core/permissions.ts"
+        }
+      ]
+    },
+    {
+      "from": "src-modules",
+      "to": "src-middleware",
+      "weight": 10,
+      "kinds": {
+        "eager": 10,
+        "static": 10
+      },
+      "evidence": [
+        {
+          "file": "src/modules/customers/routes.ts",
+          "line": 6,
+          "to": "src/middleware/auth.ts"
+        },
+        {
+          "file": "src/modules/identifiers/routes.ts",
+          "line": 5,
+          "to": "src/middleware/auth.ts"
+        },
+        {
+          "file": "src/modules/inventory/routes.ts",
+          "line": 5,
+          "to": "src/middleware/auth.ts"
+        },
+        {
+          "file": "src/modules/operations/routes.ts",
+          "line": 6,
+          "to": "src/middleware/auth.ts"
+        },
+        {
+          "file": "src/modules/organization/routes.ts",
+          "line": 3,
+          "to": "src/middleware/auth.ts"
+        }
+      ]
+    },
+    {
+      "from": "src-seed",
+      "to": "src",
+      "weight": 3,
+      "kinds": {
+        "eager": 3,
+        "static": 3
+      },
+      "evidence": [
+        {
+          "file": "src/seed/index.ts",
+          "line": 1,
+          "to": "src/loadEnv.ts"
+        },
+        {
+          "file": "src/seed/index.ts",
+          "line": 2,
+          "to": "src/app.ts"
+        },
+        {
+          "file": "src/seed/index.ts",
+          "line": 3,
+          "to": "src/config.ts"
+        }
+      ]
+    },
+    {
+      "from": "src-seed",
+      "to": "src-core",
+      "weight": 7,
+      "kinds": {
+        "eager": 6,
+        "static": 7,
+        "typeOnly": 1
+      },
+      "evidence": [
+        {
+          "file": "src/seed/catalog.ts",
+          "line": 1,
+          "to": "src/core/txn.ts"
+        },
+        {
+          "file": "src/seed/catalog.ts",
+          "line": 2,
+          "to": "src/core/types.ts",
+          "typeOnly": true
+        },
+        {
+          "file": "src/seed/catalog.ts",
+          "line": 8,
+          "to": "src/core/gstin.ts"
+        },
+        {
+          "file": "src/seed/index.ts",
+          "line": 4,
+          "to": "src/core/db.ts"
+        },
+        {
+          "file": "src/seed/index.ts",
+          "line": 5,
+          "to": "src/core/logger.ts"
+        }
+      ]
+    },
+    {
+      "from": "src-seed",
+      "to": "src-modules",
+      "weight": 9,
+      "kinds": {
+        "eager": 9,
+        "static": 9
+      },
+      "evidence": [
+        {
+          "file": "src/seed/catalog.ts",
+          "line": 3,
+          "to": "src/modules/accounting/service.ts"
+        },
+        {
+          "file": "src/seed/catalog.ts",
+          "line": 4,
+          "to": "src/modules/customers/service.ts"
+        },
+        {
+          "file": "src/seed/catalog.ts",
+          "line": 5,
+          "to": "src/modules/inventory/service.ts"
+        },
+        {
+          "file": "src/seed/catalog.ts",
+          "line": 6,
+          "to": "src/modules/pricing/service.ts"
+        },
+        {
+          "file": "src/seed/catalog.ts",
+          "line": 7,
+          "to": "src/modules/products/service.ts"
+        }
+      ]
+    }
+  ],
+  "unresolved": {
+    "external": 100,
+    "outside": 4,
+    "unknown": 0,
+    "opaque": 0
+  }
+}

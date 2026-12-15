@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "mode": "standalone",
+  "ir": null,
+  "map": null,
+  "inputs": {
+    "graphSha256": "405f48a7fd02343c91a4da3fd247fe19ab68fb4ca49b1a7d1fd6f599c7746ec8",
+    "findingsSha256": "4d83f9a96527cc94a36d45bdf200fe2d4a258f4e95fc18a978f6e055e7fb6b04"
+  },
+  "run": {
+    "locale": "en",
+    "openAnalysis": true,
+    "resume": {
+      "command": "node D:\\DSM-POSH\\.agents\\skills\\archify\\bin\\archify.mjs start D:\\DSM-POSH\\server --out D:\\DSM-POSH\\.archify\\server-analysis --locale en --language ts --baseline D:\\DSM-POSH\\.archify\\server-analysis\\baseline.json --quality standard",
+      "shell": "cmd.exe"
+    },
+    "suppressed": [],
+    "exclude": [
+      "**/node_modules/**",
+      "**/dist/**",
+      "**/build/**",
+      "**/target/**/*.java",
+      "**/coverage/**",
+      "**/*.d.ts",
+      "**/venv/**",
+      "**/venv-*/**",
+      "**/.venv/**",
+      "**/site-packages/**",
+      "**/__pycache__/**",
+      "**/.pytest_cache/**",
+      "**/.git/**",
+      "**/_archive/**"
+    ],
+    "otherLanguages": [],
+    "boundaries": null
+  }
+}

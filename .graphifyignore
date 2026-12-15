@@ -1,0 +1,8 @@
+node_modules/
+.agents/vendor/
+.agents/skills/
+client/node_modules/
+server/node_modules/
+dist/
+graphify-out/
+.archify/

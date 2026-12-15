@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "baseline": null,
+  "comparison": null,
+  "findings": {
+    "COMP-5f2c5c420109": {
+      "status": "open"
+    },
+    "COMP-7c2a1de29cb9": {
+      "status": "open"
+    },
+    "COMP-2dbe738157e4": {
+      "status": "open"
+    },
+    "COMP-859b6eca4c4e": {
+      "status": "open"
+    },
+    "COMP-e82a9cb8f0c0": {
+      "status": "open"
+    },
+    "COMP-e4e611df2d70": {
+      "status": "open"
+    },
+    "COMP-0e3f41f3439f": {
+      "status": "open"
+    },
+    "COMP-7e36298a18dc": {
+      "status": "open"
+    },
+    "COMP-44674df0dea1": {
+      "status": "open"
+    },
+    "COUP-3a5b3c6ce292": {
+      "status": "open"
+    },
+    "COUP-ef47d5bb12bf": {
+      "status": "open"
+    },
+    "COUP-d1dbb942b2d3": {
+      "status": "open"
+    },
+    "COUP-f18195fa5515": {
+      "status": "open"
+    },
+    "COUP-529d49d12f06": {
+      "status": "open"
+    },
+    "COUP-6aea39471d6f": {
+      "status": "open"
+    },
+    "COUP-47bc25696d18": {
+      "status": "open"
+    },
+    "COUP-5a8cbd5368ab": {
+      "status": "open"
+    },
+    "COUP-76a475d17aa7": {
+      "status": "open"
+    }
+  },
+  "findingsSha256": "4d83f9a96527cc94a36d45bdf200fe2d4a258f4e95fc18a978f6e055e7fb6b04"
+}

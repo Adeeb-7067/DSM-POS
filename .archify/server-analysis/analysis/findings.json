@@ -1,0 +1,2279 @@
+{
+  "schema_version": 1,
+  "repository": {
+    "revision": null,
+    "baseRevision": null,
+    "sourceKind": "working-tree",
+    "root": ".",
+    "url": null,
+    "language": "ts",
+    "adapter": "typescript@5.9.3",
+    "adapterRevision": 30,
+    "snapshotId": "0adff81a764d2fb110b8b27b6c48c04b61c5cce11f4032549451de2d63d3629f"
+  },
+  "rules": [
+    "coupling/import-cycle",
+    "coupling/cycle",
+    "coupling/hub",
+    "coupling/concentration",
+    "coupling/internal-leak",
+    "complexity/function"
+  ],
+  "summary": {
+    "errors": 1,
+    "warnings": 8,
+    "info": 9,
+    "suppressed": 0
+  },
+  "analysis": {
+    "analyzer": {
+      "name": "@archify/code-analysis",
+      "version": "0.1.0-dev.1"
+    },
+    "language": "ts",
+    "adapter": "typescript@5.9.3",
+    "adapterRevision": 30,
+    "configDigest": "84c732a1362d2dc09714b5416b0a47b9ea8b8f9c6cfe5e33473d4b4868eb4aac",
+    "ruleVersions": {
+      "complexity/function": 1,
+      "coupling/concentration": 1,
+      "coupling/cycle": 2,
+      "coupling/hub": 1,
+      "coupling/import-cycle": 3,
+      "coupling/internal-leak": 1
+    },
+    "tsProjects": [
+      {
+        "config": null,
+        "optionsDigest": "9167281fd736d5b33fbf5d47ebaf96e43bc05c1e45b269faf80a3020c23a13fd",
+        "files": [
+          "scripts/memory-dev.mjs",
+          "vitest.config.ts"
+        ],
+        "members": [
+          "scripts/memory-dev.mjs",
+          "vitest.config.ts"
+        ],
+        "sdkIndex": 0,
+        "sdkVersion": "5.9.3"
+      },
+      {
+        "config": "tsconfig.json",
+        "optionsDigest": "6ff09b2f9fce15ae9dc054a1cd66e25a69478f39720641a7de02ace0a9b24f4a",
+        "selectionDigest": "83e12819a072aa8170c36a6fe5a0eb3258afcb5641b4b67430201739076d0d11",
+        "files": [
+          "src/app.ts",
+          "src/config.ts",
+          "src/core/audit.ts",
+          "src/core/auth.ts",
+          "src/core/counters.ts",
+          "src/core/db.ts",
+          "src/core/errors.ts",
+          "src/core/gstin.ts",
+          "src/core/http.ts",
+          "src/core/idempotency.ts",
+          "src/core/insertOnly.ts",
+          "src/core/logger.ts",
+          "src/core/money.ts",
+          "src/core/outbox.ts",
+          "src/core/page.ts",
+          "src/core/permissions.ts",
+          "src/core/scope.ts",
+          "src/core/time.ts",
+          "src/core/txn.ts",
+          "src/core/types.ts",
+          "src/index.ts",
+          "src/jobs/outboxWorker.ts",
+          "src/loadEnv.ts",
+          "src/middleware/auth.ts",
+          "src/middleware/rateLimit.ts",
+          "src/modules/accounting/model.ts",
+          "src/modules/accounting/service.ts",
+          "src/modules/customers/model.ts",
+          "src/modules/customers/routes.ts",
+          "src/modules/customers/service.ts",
+          "src/modules/identifiers/controller.ts",
+          "src/modules/identifiers/model.ts",
+          "src/modules/identifiers/routes.ts",
+          "src/modules/identifiers/service.ts",
+          "src/modules/inventory/model.ts",
+          "src/modules/inventory/routes.ts",
+          "src/modules/inventory/service.ts",
+          "src/modules/operations/model.ts",
+          "src/modules/operations/routes.ts",
+          "src/modules/operations/service.ts",
+          "src/modules/organization/controller.ts",
+          "src/modules/organization/model.ts",
+          "src/modules/organization/routes.ts",
+          "src/modules/organization/schema.ts",
+          "src/modules/organization/service.ts",
+          "src/modules/pos/billRoutes.ts",
+          "src/modules/pos/billing.ts",
+          "src/modules/pos/model.ts",
+          "src/modules/pos/service.ts",
+          "src/modules/pricing/model.ts",
+          "src/modules/pricing/service.ts",
+          "src/modules/products/controller.ts",
+          "src/modules/products/model.ts",
+          "src/modules/products/routes.ts",
+          "src/modules/products/schema.ts",
+          "src/modules/products/service.ts",
+          "src/modules/reports/routes.ts",
+          "src/modules/reports/service.ts",
+          "src/modules/sales/model.ts",
+          "src/modules/sales/service.ts",
+          "src/modules/tax/service.ts",
+          "src/modules/users/actor.ts",
+          "src/modules/users/authService.ts",
+          "src/modules/users/controller.ts",
+          "src/modules/users/defaultRoles.ts",
+          "src/modules/users/model.ts",
+          "src/modules/users/present.ts",
+          "src/modules/users/routes.ts",
+          "src/modules/users/schema.ts",
+          "src/modules/users/service.ts",
+          "src/modules/users/sessions.ts",
+          "src/seed/catalog.ts",
+          "src/seed/index.ts",
+          "src/seed/run.ts",
+          "tests/auth.login.test.ts",
+          "tests/auth.scope.test.ts",
+          "tests/branch.test.ts",
+          "tests/catalog.pos.test.ts",
+          "tests/globalSetup.ts",
+          "tests/helpers.ts",
+          "tests/money.gstin.time.test.ts",
+          "tests/operations.test.ts",
+          "tests/platform.test.ts",
+          "tests/setup.ts",
+          "tests/tax.test.ts"
+        ],
+        "members": [
+          "src/app.ts",
+          "src/config.ts",
+          "src/core/audit.ts",
+          "src/core/auth.ts",
+          "src/core/counters.ts",
+          "src/core/db.ts",
+          "src/core/errors.ts",
+          "src/core/gstin.ts",
+          "src/core/http.ts",
+          "src/core/idempotency.ts",
+          "src/core/insertOnly.ts",
+          "src/core/logger.ts",
+          "src/core/money.ts",
+          "src/core/outbox.ts",
+          "src/core/page.ts",
+          "src/core/permissions.ts",
+          "src/core/scope.ts",
+          "src/core/time.ts",
+          "src/core/txn.ts",
+          "src/core/types.ts",
+          "src/index.ts",
+          "src/jobs/outboxWorker.ts",
+          "src/loadEnv.ts",
+          "src/middleware/auth.ts",
+          "src/middleware/rateLimit.ts",
+          "src/modules/accounting/model.ts",
+          "src/modules/accounting/service.ts",
+          "src/modules/customers/model.ts",
+          "src/modules/customers/routes.ts",
+          "src/modules/customers/service.ts",
+          "src/modules/identifiers/controller.ts",
+          "src/modules/identifiers/model.ts",
+          "src/modules/identifiers/routes.ts",
+          "src/modules/identifiers/service.ts",
+          "src/modules/inventory/model.ts",
+          "src/modules/inventory/routes.ts",
+          "src/modules/inventory/service.ts",
+          "src/modules/operations/model.ts",
+          "src/modules/operations/routes.ts",
+          "src/modules/operations/service.ts",
+          "src/modules/organization/controller.ts",
+          "src/modules/organization/model.ts",
+          "src/modules/organization/routes.ts",
+          "src/modules/organization/schema.ts",
+          "src/modules/organization/service.ts",
+          "src/modules/pos/billRoutes.ts",
+          "src/modules/pos/billing.ts",
+          "src/modules/pos/model.ts",
+          "src/modules/pos/service.ts",
+          "src/modules/pricing/model.ts",
+          "src/modules/pricing/service.ts",
+          "src/modules/products/controller.ts",
+          "src/modules/products/model.ts",
+          "src/modules/products/routes.ts",
+          "src/modules/products/schema.ts",
+          "src/modules/products/service.ts",
+          "src/modules/reports/routes.ts",
+          "src/modules/reports/service.ts",
+          "src/modules/sales/model.ts",
+          "src/modules/sales/service.ts",
+          "src/modules/tax/service.ts",
+          "src/modules/users/actor.ts",
+          "src/modules/users/authService.ts",
+          "src/modules/users/controller.ts",
+          "src/modules/users/defaultRoles.ts",
+          "src/modules/users/model.ts",
+          "src/modules/users/present.ts",
+          "src/modules/users/routes.ts",
+          "src/modules/users/schema.ts",
+          "src/modules/users/service.ts",
+          "src/modules/users/sessions.ts",
+          "src/seed/catalog.ts",
+          "src/seed/index.ts",
+          "src/seed/run.ts",
+          "tests/auth.login.test.ts",
+          "tests/auth.scope.test.ts",
+          "tests/branch.test.ts",
+          "tests/catalog.pos.test.ts",
+          "tests/globalSetup.ts",
+          "tests/helpers.ts",
+          "tests/money.gstin.time.test.ts",
+          "tests/operations.test.ts",
+          "tests/platform.test.ts",
+          "tests/setup.ts",
+          "tests/tax.test.ts"
+        ],
+        "sdkIndex": 0,
+        "sdkVersion": "5.9.3"
+      }
+    ],
+    "tsSdks": [
+      {
+        "version": "5.9.3",
+        "source": "bundled",
+        "status": "fallback",
+        "packagePath": null
+      }
+    ],
+    "coverage": {
+      "files": 75,
+      "excludedRoles": [
+        "generated",
+        "test"
+      ],
+      "parseErrors": []
+    }
+  },
+  "diagnostics": [
+    {
+      "id": "COMP-5f2c5c420109",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "post in src/modules/inventory/service.ts has cyclomatic complexity 18 (80 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/modules/inventory/service.ts",
+        "function": "post",
+        "line": 66,
+        "endLine": 145
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 18,
+        "nesting": 4,
+        "deepestLine": 128,
+        "length": 80
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/modules/inventory/service.ts"
+        ],
+        "lines": [
+          66,
+          145
+        ],
+        "sha256": "1d0715b455e1a3ec4fc4e0abe1017bc0e77bdf778eac7d991ec9a437ba314ba7"
+      }
+    },
+    {
+      "id": "COMP-7c2a1de29cb9",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "adjustStock in src/modules/operations/service.ts has cyclomatic complexity 18 (115 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/modules/operations/service.ts",
+        "function": "adjustStock",
+        "line": 213,
+        "endLine": 327
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 18,
+        "nesting": 2,
+        "deepestLine": 231,
+        "length": 115
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/modules/operations/service.ts"
+        ],
+        "lines": [
+          213,
+          327
+        ],
+        "sha256": "2277f4598f43e09a371476829035cefe364832edbbb4981364d8560607c927e2"
+      }
+    },
+    {
+      "id": "COMP-2dbe738157e4",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "receiveGoods in src/modules/operations/service.ts has cyclomatic complexity 21 (117 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/modules/operations/service.ts",
+        "function": "receiveGoods",
+        "line": 95,
+        "endLine": 211
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 21,
+        "nesting": 2,
+        "deepestLine": 118,
+        "length": 117
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/modules/operations/service.ts"
+        ],
+        "lines": [
+          95,
+          211
+        ],
+        "sha256": "889e650996863984a3e0d84279b2f05b6cada436fb9d3dcbd989c3cb109ca80e"
+      }
+    },
+    {
+      "id": "COMP-859b6eca4c4e",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "returnSale in src/modules/operations/service.ts has cyclomatic complexity 21 (119 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/modules/operations/service.ts",
+        "function": "returnSale",
+        "line": 475,
+        "endLine": 593
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 21,
+        "nesting": 2,
+        "deepestLine": 492,
+        "length": 119
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/modules/operations/service.ts"
+        ],
+        "lines": [
+          475,
+          593
+        ],
+        "sha256": "67ed5c2a0edbf614299960f74e66dfe6046d743578723063c60413c68787da84"
+      }
+    },
+    {
+      "id": "COMP-e82a9cb8f0c0",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "completeBill in src/modules/pos/billing.ts has cyclomatic complexity 35 (253 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/modules/pos/billing.ts",
+        "function": "completeBill",
+        "line": 39,
+        "endLine": 291
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 25,
+          "nesting": 6
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 35,
+        "nesting": 2,
+        "deepestLine": 69,
+        "length": 253
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/modules/pos/billing.ts"
+        ],
+        "lines": [
+          39,
+          291
+        ],
+        "sha256": "438c07c8f2343fd160403467d6e30167c61efb2cbe84f671fa8690448f4da6b2"
+      }
+    },
+    {
+      "id": "COMP-e4e611df2d70",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "createProduct in src/modules/products/service.ts has cyclomatic complexity 27 (109 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/modules/products/service.ts",
+        "function": "createProduct",
+        "line": 123,
+        "endLine": 231
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 25,
+          "nesting": 6
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 27,
+        "nesting": 3,
+        "deepestLine": 191,
+        "length": 109
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/modules/products/service.ts"
+        ],
+        "lines": [
+          123,
+          231
+        ],
+        "sha256": "33db177b361a5e9cd56f83e4b66d97efbebdec5f40c6ddf26ff231a5b431ff57"
+      }
+    },
+    {
+      "id": "COMP-0e3f41f3439f",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "overview in src/modules/reports/service.ts has cyclomatic complexity 19 (107 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/modules/reports/service.ts",
+        "function": "overview",
+        "line": 32,
+        "endLine": 138
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 19,
+        "nesting": 3,
+        "deepestLine": 85,
+        "length": 107
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/modules/reports/service.ts"
+        ],
+        "lines": [
+          32,
+          138
+        ],
+        "sha256": "678de296f6b3aea3acbabd39279c408902efaed2bf05817a45cbe60ef4884fac"
+      }
+    },
+    {
+      "id": "COMP-7e36298a18dc",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "updateUser in src/modules/users/service.ts has cyclomatic complexity 35 (92 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/modules/users/service.ts",
+        "function": "updateUser",
+        "line": 260,
+        "endLine": 351
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 25,
+          "nesting": 6
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 35,
+        "nesting": 2,
+        "deepestLine": 286,
+        "length": 92
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/modules/users/service.ts"
+        ],
+        "lines": [
+          260,
+          351
+        ],
+        "sha256": "2460585e5752cb4592f6fa3f7adc1fab1b91aeba7c0d46e225912581f374bb4d"
+      }
+    },
+    {
+      "id": "COMP-44674df0dea1",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "seedCatalog in src/seed/catalog.ts has cyclomatic complexity 15 (83 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/seed/catalog.ts",
+        "function": "seedCatalog",
+        "line": 68,
+        "endLine": 150
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 15,
+        "nesting": 3,
+        "deepestLine": 120,
+        "length": 83
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/seed/catalog.ts"
+        ],
+        "lines": [
+          68,
+          150
+        ],
+        "sha256": "401b5f5da2f5d4a035ea210799eb4efbea0aa6cc157c0b8f2c4509e312f5761c"
+      }
+    },
+    {
+      "id": "COUP-3a5b3c6ce292",
+      "code": "coupling/concentration",
+      "dimension": "coupling",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "src: 5 of the other 6 modules depend on it directly or through other modules (83%). This is a static fact about where the project is concentrated, not proof that the module should be split.",
+      "subject": {
+        "module": "src"
+      },
+      "evidence": {
+        "reasons": [
+          "reach"
+        ],
+        "reach": {
+          "dependents": 5,
+          "direct": 3,
+          "dependencies": 3,
+          "modules": 6,
+          "share": 0.83,
+          "sample": [
+            "src-core",
+            "src-jobs",
+            "src-middleware",
+            "src-modules",
+            "src-seed"
+          ]
+        },
+        "threshold": {
+          "reachShare": 0.5,
+          "sizeShare": 0.4,
+          "minModules": 6
+        }
+      },
+      "supportedFixes": [
+        "keep what dependents use small and stable: every change to it has to be checked against all of them",
+        "check whether most dependents need everything in it; a part only one or two modules use can live next to them",
+        "if this concentration is intended (a shared kernel, one cohesive responsibility), accept the finding with that reason"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/app.ts",
+          "src/config.ts",
+          "src/index.ts",
+          "src/loadEnv.ts"
+        ],
+        "sha256": "7eb61113ee40b6261e25c4053efa748527df35ec52b72bc83a08c92b4b4349cb"
+      }
+    },
+    {
+      "id": "COUP-ef47d5bb12bf",
+      "code": "coupling/concentration",
+      "dimension": "coupling",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "src/core: 5 of the other 6 modules depend on it directly or through other modules (83%). This is a static fact about where the project is concentrated, not proof that the module should be split.",
+      "subject": {
+        "module": "src-core"
+      },
+      "evidence": {
+        "reasons": [
+          "reach"
+        ],
+        "reach": {
+          "dependents": 5,
+          "direct": 5,
+          "dependencies": 1,
+          "modules": 6,
+          "share": 0.83,
+          "sample": [
+            "src",
+            "src-jobs",
+            "src-middleware",
+            "src-modules",
+            "src-seed"
+          ]
+        },
+        "threshold": {
+          "reachShare": 0.5,
+          "sizeShare": 0.4,
+          "minModules": 6
+        }
+      },
+      "supportedFixes": [
+        "keep what dependents use small and stable: every change to it has to be checked against all of them",
+        "check whether most dependents need everything in it; a part only one or two modules use can live next to them",
+        "if this concentration is intended (a shared kernel, one cohesive responsibility), accept the finding with that reason"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/audit.ts",
+          "src/core/auth.ts",
+          "src/core/counters.ts",
+          "src/core/db.ts",
+          "src/core/errors.ts",
+          "src/core/gstin.ts",
+          "src/core/http.ts",
+          "src/core/idempotency.ts",
+          "src/core/insertOnly.ts",
+          "src/core/logger.ts",
+          "src/core/money.ts",
+          "src/core/outbox.ts",
+          "src/core/page.ts",
+          "src/core/permissions.ts",
+          "src/core/scope.ts",
+          "src/core/time.ts",
+          "src/core/txn.ts",
+          "src/core/types.ts"
+        ],
+        "sha256": "442854c2165c5e3787228c27cc8360ac17dd7cfdbf3e594ad60255945809438e"
+      }
+    },
+    {
+      "id": "COUP-d1dbb942b2d3",
+      "code": "coupling/concentration",
+      "dimension": "coupling",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "src/jobs: 5 of the other 6 modules depend on it directly or through other modules (83%). This is a static fact about where the project is concentrated, not proof that the module should be split.",
+      "subject": {
+        "module": "src-jobs"
+      },
+      "evidence": {
+        "reasons": [
+          "reach"
+        ],
+        "reach": {
+          "dependents": 5,
+          "direct": 1,
+          "dependencies": 1,
+          "modules": 6,
+          "share": 0.83,
+          "sample": [
+            "src",
+            "src-core",
+            "src-middleware",
+            "src-modules",
+            "src-seed"
+          ]
+        },
+        "threshold": {
+          "reachShare": 0.5,
+          "sizeShare": 0.4,
+          "minModules": 6
+        }
+      },
+      "supportedFixes": [
+        "keep what dependents use small and stable: every change to it has to be checked against all of them",
+        "check whether most dependents need everything in it; a part only one or two modules use can live next to them",
+        "if this concentration is intended (a shared kernel, one cohesive responsibility), accept the finding with that reason"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/jobs/outboxWorker.ts"
+        ],
+        "sha256": "00f7789464d6e51b47b087b32bba3981c0c24f7e1e75894fc836f17141f0e0d4"
+      }
+    },
+    {
+      "id": "COUP-f18195fa5515",
+      "code": "coupling/concentration",
+      "dimension": "coupling",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "src/middleware: 5 of the other 6 modules depend on it directly or through other modules (83%). This is a static fact about where the project is concentrated, not proof that the module should be split.",
+      "subject": {
+        "module": "src-middleware"
+      },
+      "evidence": {
+        "reasons": [
+          "reach"
+        ],
+        "reach": {
+          "dependents": 5,
+          "direct": 1,
+          "dependencies": 2,
+          "modules": 6,
+          "share": 0.83,
+          "sample": [
+            "src",
+            "src-core",
+            "src-jobs",
+            "src-modules",
+            "src-seed"
+          ]
+        },
+        "threshold": {
+          "reachShare": 0.5,
+          "sizeShare": 0.4,
+          "minModules": 6
+        }
+      },
+      "supportedFixes": [
+        "keep what dependents use small and stable: every change to it has to be checked against all of them",
+        "check whether most dependents need everything in it; a part only one or two modules use can live next to them",
+        "if this concentration is intended (a shared kernel, one cohesive responsibility), accept the finding with that reason"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/middleware/auth.ts",
+          "src/middleware/rateLimit.ts"
+        ],
+        "sha256": "99a551b8c179e774d50ec4d172b993e92527c822c8121dae3263f0ecd4580c74"
+      }
+    },
+    {
+      "id": "COUP-529d49d12f06",
+      "code": "coupling/concentration",
+      "dimension": "coupling",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "src/modules: 5 of the other 6 modules depend on it directly or through other modules (83%); it holds 77% of the analyzed source lines (5740 of 7446, in 46 files). This is a static fact about where the project is concentrated, not proof that the module should be split.",
+      "subject": {
+        "module": "src-modules"
+      },
+      "evidence": {
+        "reasons": [
+          "reach",
+          "size"
+        ],
+        "reach": {
+          "dependents": 5,
+          "direct": 3,
+          "dependencies": 3,
+          "modules": 6,
+          "share": 0.83,
+          "sample": [
+            "src",
+            "src-core",
+            "src-jobs",
+            "src-middleware",
+            "src-seed"
+          ]
+        },
+        "size": {
+          "loc": 5740,
+          "totalLoc": 7446,
+          "files": 46,
+          "share": 0.77
+        },
+        "threshold": {
+          "reachShare": 0.5,
+          "sizeShare": 0.4,
+          "minModules": 6
+        }
+      },
+      "supportedFixes": [
+        "keep what dependents use small and stable: every change to it has to be checked against all of them",
+        "check whether most dependents need everything in it; a part only one or two modules use can live next to them",
+        "list the reasons this module changes; parts that change for different reasons are candidates to separate",
+        "if this concentration is intended (a shared kernel, one cohesive responsibility), accept the finding with that reason"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/modules/accounting/model.ts",
+          "src/modules/accounting/service.ts",
+          "src/modules/customers/model.ts",
+          "src/modules/customers/routes.ts",
+          "src/modules/customers/service.ts",
+          "src/modules/identifiers/controller.ts",
+          "src/modules/identifiers/model.ts",
+          "src/modules/identifiers/routes.ts",
+          "src/modules/identifiers/service.ts",
+          "src/modules/inventory/model.ts",
+          "src/modules/inventory/routes.ts",
+          "src/modules/inventory/service.ts",
+          "src/modules/operations/model.ts",
+          "src/modules/operations/routes.ts",
+          "src/modules/operations/service.ts",
+          "src/modules/organization/controller.ts",
+          "src/modules/organization/model.ts",
+          "src/modules/organization/routes.ts",
+          "src/modules/organization/schema.ts",
+          "src/modules/organization/service.ts",
+          "src/modules/pos/billRoutes.ts",
+          "src/modules/pos/billing.ts",
+          "src/modules/pos/model.ts",
+          "src/modules/pos/service.ts",
+          "src/modules/pricing/model.ts",
+          "src/modules/pricing/service.ts",
+          "src/modules/products/controller.ts",
+          "src/modules/products/model.ts",
+          "src/modules/products/routes.ts",
+          "src/modules/products/schema.ts",
+          "src/modules/products/service.ts",
+          "src/modules/reports/routes.ts",
+          "src/modules/reports/service.ts",
+          "src/modules/sales/model.ts",
+          "src/modules/sales/service.ts",
+          "src/modules/tax/service.ts",
+          "src/modules/users/actor.ts",
+          "src/modules/users/authService.ts",
+          "src/modules/users/controller.ts",
+          "src/modules/users/defaultRoles.ts",
+          "src/modules/users/model.ts",
+          "src/modules/users/present.ts",
+          "src/modules/users/routes.ts",
+          "src/modules/users/schema.ts",
+          "src/modules/users/service.ts",
+          "src/modules/users/sessions.ts"
+        ],
+        "sha256": "3ca0446509393ff72a7da17434307d91748650805b1f80479664d5521f30c4ee"
+      }
+    },
+    {
+      "id": "COUP-6aea39471d6f",
+      "code": "coupling/cycle",
+      "dimension": "coupling",
+      "severity": "error",
+      "confidence": 1,
+      "message": "5 modules depend on each other at package level: src → src/core → src. See coupling/import-cycle for whether any file actually cycles.",
+      "subject": {
+        "modules": [
+          "src",
+          "src-core",
+          "src-jobs",
+          "src-middleware",
+          "src-modules"
+        ]
+      },
+      "evidence": {
+        "kind": "eager",
+        "path": [
+          "src",
+          "src-core"
+        ],
+        "edges": [
+          {
+            "from": "src",
+            "to": "src-core",
+            "weight": 3,
+            "lazy": 0,
+            "deferred": false
+          },
+          {
+            "from": "src",
+            "to": "src-jobs",
+            "weight": 1,
+            "lazy": 0,
+            "deferred": false
+          },
+          {
+            "from": "src",
+            "to": "src-modules",
+            "weight": 9,
+            "lazy": 0,
+            "deferred": false
+          },
+          {
+            "from": "src-core",
+            "to": "src",
+            "weight": 4,
+            "lazy": 0,
+            "deferred": false
+          },
+          {
+            "from": "src-jobs",
+            "to": "src-core",
+            "weight": 2,
+            "lazy": 0,
+            "deferred": false
+          },
+          {
+            "from": "src-middleware",
+            "to": "src-core",
+            "weight": 3,
+            "lazy": 0,
+            "deferred": false
+          },
+          {
+            "from": "src-middleware",
+            "to": "src-modules",
+            "weight": 1,
+            "lazy": 0,
+            "deferred": false
+          },
+          {
+            "from": "src-modules",
+            "to": "src",
+            "weight": 1,
+            "lazy": 0,
+            "deferred": false
+          },
+          {
+            "from": "src-modules",
+            "to": "src-core",
+            "weight": 97,
+            "lazy": 0,
+            "deferred": false
+          },
+          {
+            "from": "src-modules",
+            "to": "src-middleware",
+            "weight": 10,
+            "lazy": 0,
+            "deferred": false
+          }
+        ],
+        "closingLazyImports": [],
+        "imports": [
+          {
+            "file": "src/app.ts",
+            "line": 7,
+            "to": "src/core/http.ts"
+          },
+          {
+            "file": "src/index.ts",
+            "line": 4,
+            "to": "src/core/db.ts"
+          },
+          {
+            "file": "src/index.ts",
+            "line": 6,
+            "to": "src/jobs/outboxWorker.ts"
+          },
+          {
+            "file": "src/app.ts",
+            "line": 8,
+            "to": "src/modules/identifiers/routes.ts"
+          },
+          {
+            "file": "src/app.ts",
+            "line": 9,
+            "to": "src/modules/inventory/routes.ts"
+          },
+          {
+            "file": "src/core/auth.ts",
+            "line": 4,
+            "to": "src/config.ts"
+          },
+          {
+            "file": "src/core/db.ts",
+            "line": 2,
+            "to": "src/config.ts"
+          },
+          {
+            "file": "src/jobs/outboxWorker.ts",
+            "line": 1,
+            "to": "src/core/logger.ts"
+          },
+          {
+            "file": "src/jobs/outboxWorker.ts",
+            "line": 2,
+            "to": "src/core/outbox.ts"
+          },
+          {
+            "file": "src/middleware/auth.ts",
+            "line": 1,
+            "to": "src/core/errors.ts"
+          },
+          {
+            "file": "src/middleware/auth.ts",
+            "line": 2,
+            "to": "src/core/http.ts"
+          },
+          {
+            "file": "src/middleware/auth.ts",
+            "line": 4,
+            "to": "src/modules/users/authService.ts"
+          }
+        ],
+        "totalImports": 131,
+        "threshold": null
+      },
+      "supportedFixes": [
+        "move the shared piece both sides need into a new leaf module",
+        "invert one edge by passing the dependency in as a parameter",
+        "if one direction is a single import, check whether it is a convenience re-export that can be dropped"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/app.ts",
+          "src/config.ts",
+          "src/core/audit.ts",
+          "src/core/auth.ts",
+          "src/core/counters.ts",
+          "src/core/db.ts",
+          "src/core/errors.ts",
+          "src/core/gstin.ts",
+          "src/core/http.ts",
+          "src/core/idempotency.ts",
+          "src/core/insertOnly.ts",
+          "src/core/logger.ts",
+          "src/core/money.ts",
+          "src/core/outbox.ts",
+          "src/core/page.ts",
+          "src/core/permissions.ts",
+          "src/core/scope.ts",
+          "src/core/time.ts",
+          "src/core/txn.ts",
+          "src/core/types.ts",
+          "src/index.ts",
+          "src/jobs/outboxWorker.ts",
+          "src/loadEnv.ts",
+          "src/middleware/auth.ts",
+          "src/middleware/rateLimit.ts",
+          "src/modules/accounting/model.ts",
+          "src/modules/accounting/service.ts",
+          "src/modules/customers/model.ts",
+          "src/modules/customers/routes.ts",
+          "src/modules/customers/service.ts",
+          "src/modules/identifiers/controller.ts",
+          "src/modules/identifiers/model.ts",
+          "src/modules/identifiers/routes.ts",
+          "src/modules/identifiers/service.ts",
+          "src/modules/inventory/model.ts",
+          "src/modules/inventory/routes.ts",
+          "src/modules/inventory/service.ts",
+          "src/modules/operations/model.ts",
+          "src/modules/operations/routes.ts",
+          "src/modules/operations/service.ts",
+          "src/modules/organization/controller.ts",
+          "src/modules/organization/model.ts",
+          "src/modules/organization/routes.ts",
+          "src/modules/organization/schema.ts",
+          "src/modules/organization/service.ts",
+          "src/modules/pos/billRoutes.ts",
+          "src/modules/pos/billing.ts",
+          "src/modules/pos/model.ts",
+          "src/modules/pos/service.ts",
+          "src/modules/pricing/model.ts",
+          "src/modules/pricing/service.ts",
+          "src/modules/products/controller.ts",
+          "src/modules/products/model.ts",
+          "src/modules/products/routes.ts",
+          "src/modules/products/schema.ts",
+          "src/modules/products/service.ts",
+          "src/modules/reports/routes.ts",
+          "src/modules/reports/service.ts",
+          "src/modules/sales/model.ts",
+          "src/modules/sales/service.ts",
+          "src/modules/tax/service.ts",
+          "src/modules/users/actor.ts",
+          "src/modules/users/authService.ts",
+          "src/modules/users/controller.ts",
+          "src/modules/users/defaultRoles.ts",
+          "src/modules/users/model.ts",
+          "src/modules/users/present.ts",
+          "src/modules/users/routes.ts",
+          "src/modules/users/schema.ts",
+          "src/modules/users/service.ts",
+          "src/modules/users/sessions.ts"
+        ],
+        "sha256": "9eee6805d7b41243c72077e6f63b471619d4ecc00a6dae72a8ace6052cadd4cb"
+      }
+    },
+    {
+      "id": "COUP-47bc25696d18",
+      "code": "coupling/internal-leak",
+      "dimension": "coupling",
+      "severity": "info",
+      "confidence": 1,
+      "message": "src has an entry point (src/index.ts), but 8 imports from 3 modules reach 3 of its internal files directly.",
+      "subject": {
+        "module": "src"
+      },
+      "evidence": {
+        "entries": [
+          "src/index.ts"
+        ],
+        "entrySource": "detected",
+        "internalFiles": [
+          "src/app.ts",
+          "src/config.ts",
+          "src/loadEnv.ts"
+        ],
+        "moduleFiles": 4,
+        "consumers": [
+          "src-core",
+          "src-modules",
+          "src-seed"
+        ],
+        "viaEntry": 0,
+        "totalImports": 8,
+        "files": [
+          "src/core/auth.ts",
+          "src/core/db.ts",
+          "src/core/http.ts",
+          "src/core/logger.ts",
+          "src/modules/users/controller.ts",
+          "src/seed/index.ts"
+        ],
+        "imports": [
+          {
+            "file": "src/core/auth.ts",
+            "line": 4,
+            "to": "src/config.ts"
+          },
+          {
+            "file": "src/core/db.ts",
+            "line": 2,
+            "to": "src/config.ts"
+          },
+          {
+            "file": "src/core/http.ts",
+            "line": 6,
+            "to": "src/config.ts"
+          },
+          {
+            "file": "src/core/logger.ts",
+            "line": 1,
+            "to": "src/config.ts"
+          },
+          {
+            "file": "src/modules/users/controller.ts",
+            "line": 2,
+            "to": "src/config.ts"
+          },
+          {
+            "file": "src/seed/index.ts",
+            "line": 1,
+            "to": "src/loadEnv.ts"
+          },
+          {
+            "file": "src/seed/index.ts",
+            "line": 2,
+            "to": "src/app.ts"
+          },
+          {
+            "file": "src/seed/index.ts",
+            "line": 3,
+            "to": "src/config.ts"
+          }
+        ],
+        "threshold": {
+          "minFiles": 3
+        }
+      },
+      "supportedFixes": [
+        "export what consumers need from src/index.ts and change the cited imports to use it",
+        "if a file is meant to be public, add it to rules.coupling.internalLeak.entries"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/app.ts",
+          "src/config.ts",
+          "src/core/auth.ts",
+          "src/core/db.ts",
+          "src/core/http.ts",
+          "src/core/logger.ts",
+          "src/loadEnv.ts",
+          "src/modules/users/controller.ts",
+          "src/seed/index.ts"
+        ],
+        "sha256": "b8ca78439912ec2691f15994f41454d6c456b4f5b3a23e9ce66d54db61ce7287"
+      }
+    },
+    {
+      "id": "COUP-5a8cbd5368ab",
+      "code": "coupling/internal-leak",
+      "dimension": "coupling",
+      "severity": "info",
+      "confidence": 1,
+      "message": "src/core has no entry file: 5 modules import 17 of its 18 files directly (112 imports).",
+      "subject": {
+        "module": "src-core"
+      },
+      "evidence": {
+        "entries": [],
+        "entrySource": "none",
+        "internalFiles": [
+          "src/core/audit.ts",
+          "src/core/auth.ts",
+          "src/core/counters.ts",
+          "src/core/db.ts",
+          "src/core/errors.ts",
+          "src/core/gstin.ts",
+          "src/core/http.ts",
+          "src/core/idempotency.ts",
+          "src/core/insertOnly.ts",
+          "src/core/logger.ts",
+          "src/core/outbox.ts",
+          "src/core/page.ts",
+          "src/core/permissions.ts",
+          "src/core/scope.ts",
+          "src/core/time.ts",
+          "src/core/txn.ts",
+          "src/core/types.ts"
+        ],
+        "moduleFiles": 18,
+        "consumers": [
+          "src",
+          "src-jobs",
+          "src-middleware",
+          "src-modules",
+          "src-seed"
+        ],
+        "viaEntry": 0,
+        "totalImports": 112,
+        "files": [
+          "src/app.ts",
+          "src/index.ts",
+          "src/jobs/outboxWorker.ts",
+          "src/middleware/auth.ts",
+          "src/middleware/rateLimit.ts",
+          "src/modules/accounting/model.ts",
+          "src/modules/accounting/service.ts",
+          "src/modules/customers/routes.ts",
+          "src/modules/customers/service.ts",
+          "src/modules/identifiers/controller.ts",
+          "src/modules/identifiers/routes.ts",
+          "src/modules/identifiers/service.ts",
+          "src/modules/inventory/model.ts",
+          "src/modules/inventory/routes.ts",
+          "src/modules/inventory/service.ts",
+          "src/modules/operations/routes.ts",
+          "src/modules/operations/service.ts",
+          "src/modules/organization/controller.ts",
+          "src/modules/organization/routes.ts",
+          "src/modules/organization/service.ts",
+          "src/modules/pos/billRoutes.ts",
+          "src/modules/pos/billing.ts",
+          "src/modules/pos/service.ts",
+          "src/modules/pricing/service.ts",
+          "src/modules/products/controller.ts",
+          "src/modules/products/model.ts",
+          "src/modules/products/routes.ts",
+          "src/modules/products/service.ts",
+          "src/modules/reports/routes.ts",
+          "src/modules/reports/service.ts",
+          "src/modules/sales/service.ts",
+          "src/modules/users/actor.ts",
+          "src/modules/users/authService.ts",
+          "src/modules/users/controller.ts",
+          "src/modules/users/defaultRoles.ts",
+          "src/modules/users/present.ts",
+          "src/modules/users/routes.ts",
+          "src/modules/users/schema.ts",
+          "src/modules/users/service.ts",
+          "src/seed/catalog.ts",
+          "src/seed/index.ts",
+          "src/seed/run.ts"
+        ],
+        "imports": [
+          {
+            "file": "src/app.ts",
+            "line": 7,
+            "to": "src/core/http.ts"
+          },
+          {
+            "file": "src/index.ts",
+            "line": 4,
+            "to": "src/core/db.ts"
+          },
+          {
+            "file": "src/index.ts",
+            "line": 5,
+            "to": "src/core/logger.ts"
+          },
+          {
+            "file": "src/jobs/outboxWorker.ts",
+            "line": 1,
+            "to": "src/core/logger.ts"
+          },
+          {
+            "file": "src/jobs/outboxWorker.ts",
+            "line": 2,
+            "to": "src/core/outbox.ts"
+          },
+          {
+            "file": "src/middleware/auth.ts",
+            "line": 1,
+            "to": "src/core/errors.ts"
+          },
+          {
+            "file": "src/middleware/auth.ts",
+            "line": 2,
+            "to": "src/core/http.ts"
+          },
+          {
+            "file": "src/middleware/rateLimit.ts",
+            "line": 2,
+            "to": "src/core/errors.ts"
+          },
+          {
+            "file": "src/modules/accounting/model.ts",
+            "line": 2,
+            "to": "src/core/insertOnly.ts"
+          },
+          {
+            "file": "src/modules/accounting/service.ts",
+            "line": 2,
+            "to": "src/core/counters.ts"
+          },
+          {
+            "file": "src/modules/accounting/service.ts",
+            "line": 3,
+            "to": "src/core/errors.ts"
+          },
+          {
+            "file": "src/modules/customers/routes.ts",
+            "line": 4,
+            "to": "src/core/http.ts"
+          },
+          {
+            "file": "src/modules/customers/routes.ts",
+            "line": 5,
+            "to": "src/core/permissions.ts"
+          },
+          {
+            "file": "src/modules/customers/service.ts",
+            "line": 1,
+            "to": "src/core/errors.ts"
+          },
+          {
+            "file": "src/modules/customers/service.ts",
+            "line": 2,
+            "to": "src/core/gstin.ts"
+          },
+          {
+            "file": "src/modules/customers/service.ts",
+            "line": 3,
+            "to": "src/core/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/modules/identifiers/controller.ts",
+            "line": 2,
+            "to": "src/core/http.ts"
+          },
+          {
+            "file": "src/modules/identifiers/routes.ts",
+            "line": 3,
+            "to": "src/core/http.ts"
+          },
+          {
+            "file": "src/modules/identifiers/routes.ts",
+            "line": 4,
+            "to": "src/core/permissions.ts"
+          },
+          {
+            "file": "src/modules/identifiers/service.ts",
+            "line": 3,
+            "to": "src/core/errors.ts"
+          },
+          {
+            "file": "src/modules/identifiers/service.ts",
+            "line": 4,
+            "to": "src/core/audit.ts"
+          },
+          {
+            "file": "src/modules/identifiers/service.ts",
+            "line": 5,
+            "to": "src/core/txn.ts"
+          },
+          {
+            "file": "src/modules/identifiers/service.ts",
+            "line": 6,
+            "to": "src/core/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/modules/inventory/model.ts",
+            "line": 2,
+            "to": "src/core/insertOnly.ts"
+          },
+          {
+            "file": "src/modules/inventory/routes.ts",
+            "line": 3,
+            "to": "src/core/http.ts"
+          },
+          {
+            "file": "src/modules/inventory/routes.ts",
+            "line": 4,
+            "to": "src/core/permissions.ts"
+          },
+          {
+            "file": "src/modules/inventory/routes.ts",
+            "line": 8,
+            "to": "src/core/http.ts"
+          },
+          {
+            "file": "src/modules/inventory/service.ts",
+            "line": 2,
+            "to": "src/core/errors.ts"
+          },
+          {
+            "file": "src/modules/inventory/service.ts",
+            "line": 3,
+            "to": "src/core/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/modules/inventory/service.ts",
+            "line": 4,
+            "to": "src/core/scope.ts"
+          },
+          {
+            "file": "src/modules/operations/routes.ts",
+            "line": 4,
+            "to": "src/core/http.ts"
+          },
+          {
+            "file": "src/modules/operations/routes.ts",
+            "line": 5,
+            "to": "src/core/permissions.ts"
+          },
+          {
+            "file": "src/modules/operations/service.ts",
+            "line": 2,
+            "to": "src/core/audit.ts"
+          },
+          {
+            "file": "src/modules/operations/service.ts",
+            "line": 3,
+            "to": "src/core/audit.ts"
+          },
+          {
+            "file": "src/modules/operations/service.ts",
+            "line": 4,
+            "to": "src/core/counters.ts"
+          },
+          {
+            "file": "src/modules/operations/service.ts",
+            "line": 5,
+            "to": "src/core/errors.ts"
+          },
+          {
+            "file": "src/modules/operations/service.ts",
+            "line": 6,
+            "to": "src/core/scope.ts"
+          },
+          {
+            "file": "src/modules/operations/service.ts",
+            "line": 7,
+            "to": "src/core/time.ts"
+          },
+          {
+            "file": "src/modules/operations/service.ts",
+            "line": 8,
+            "to": "src/core/txn.ts"
+          },
+          {
+            "file": "src/modules/operations/service.ts",
+            "line": 9,
+            "to": "src/core/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/modules/organization/controller.ts",
+            "line": 2,
+            "to": "src/core/http.ts"
+          },
+          {
+            "file": "src/modules/organization/routes.ts",
+            "line": 2,
+            "to": "src/core/http.ts"
+          },
+          {
+            "file": "src/modules/organization/routes.ts",
+            "line": 4,
+            "to": "src/core/permissions.ts"
+          },
+          {
+            "file": "src/modules/organization/service.ts",
+            "line": 2,
+            "to": "src/core/errors.ts"
+          },
+          {
+            "file": "src/modules/organization/service.ts",
+            "line": 3,
+            "to": "src/core/audit.ts"
+          },
+          {
+            "file": "src/modules/organization/service.ts",
+            "line": 4,
+            "to": "src/core/page.ts"
+          },
+          {
+            "file": "src/modules/organization/service.ts",
+            "line": 5,
+            "to": "src/core/scope.ts"
+          },
+          {
+            "file": "src/modules/organization/service.ts",
+            "line": 6,
+            "to": "src/core/txn.ts"
+          },
+          {
+            "file": "src/modules/organization/service.ts",
+            "line": 7,
+            "to": "src/core/gstin.ts"
+          },
+          {
+            "file": "src/modules/organization/service.ts",
+            "line": 8,
+            "to": "src/core/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/modules/pos/billRoutes.ts",
+            "line": 3,
+            "to": "src/core/http.ts"
+          },
+          {
+            "file": "src/modules/pos/billRoutes.ts",
+            "line": 4,
+            "to": "src/core/idempotency.ts"
+          },
+          {
+            "file": "src/modules/pos/billRoutes.ts",
+            "line": 5,
+            "to": "src/core/permissions.ts"
+          },
+          {
+            "file": "src/modules/pos/billing.ts",
+            "line": 2,
+            "to": "src/core/audit.ts"
+          },
+          {
+            "file": "src/modules/pos/billing.ts",
+            "line": 3,
+            "to": "src/core/counters.ts"
+          },
+          {
+            "file": "src/modules/pos/billing.ts",
+            "line": 4,
+            "to": "src/core/errors.ts"
+          },
+          {
+            "file": "src/modules/pos/billing.ts",
+            "line": 5,
+            "to": "src/core/time.ts"
+          },
+          {
+            "file": "src/modules/pos/billing.ts",
+            "line": 6,
+            "to": "src/core/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/modules/pos/service.ts",
+            "line": 1,
+            "to": "src/core/errors.ts"
+          },
+          {
+            "file": "src/modules/pos/service.ts",
+            "line": 2,
+            "to": "src/core/audit.ts"
+          },
+          {
+            "file": "src/modules/pos/service.ts",
+            "line": 3,
+            "to": "src/core/scope.ts"
+          },
+          {
+            "file": "src/modules/pos/service.ts",
+            "line": 4,
+            "to": "src/core/txn.ts"
+          },
+          {
+            "file": "src/modules/pos/service.ts",
+            "line": 5,
+            "to": "src/core/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/modules/pricing/service.ts",
+            "line": 1,
+            "to": "src/core/errors.ts"
+          },
+          {
+            "file": "src/modules/pricing/service.ts",
+            "line": 2,
+            "to": "src/core/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/modules/products/controller.ts",
+            "line": 2,
+            "to": "src/core/http.ts"
+          },
+          {
+            "file": "src/modules/products/model.ts",
+            "line": 2,
+            "to": "src/core/insertOnly.ts"
+          },
+          {
+            "file": "src/modules/products/routes.ts",
+            "line": 2,
+            "to": "src/core/http.ts"
+          },
+          {
+            "file": "src/modules/products/routes.ts",
+            "line": 3,
+            "to": "src/core/permissions.ts"
+          },
+          {
+            "file": "src/modules/products/service.ts",
+            "line": 1,
+            "to": "src/core/errors.ts"
+          },
+          {
+            "file": "src/modules/products/service.ts",
+            "line": 2,
+            "to": "src/core/audit.ts"
+          },
+          {
+            "file": "src/modules/products/service.ts",
+            "line": 3,
+            "to": "src/core/page.ts"
+          },
+          {
+            "file": "src/modules/products/service.ts",
+            "line": 4,
+            "to": "src/core/permissions.ts"
+          },
+          {
+            "file": "src/modules/products/service.ts",
+            "line": 5,
+            "to": "src/core/txn.ts"
+          },
+          {
+            "file": "src/modules/products/service.ts",
+            "line": 6,
+            "to": "src/core/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/modules/reports/routes.ts",
+            "line": 3,
+            "to": "src/core/http.ts"
+          },
+          {
+            "file": "src/modules/reports/routes.ts",
+            "line": 5,
+            "to": "src/core/scope.ts"
+          },
+          {
+            "file": "src/modules/reports/routes.ts",
+            "line": 7,
+            "to": "src/core/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/modules/reports/service.ts",
+            "line": 1,
+            "to": "src/core/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/modules/reports/service.ts",
+            "line": 2,
+            "to": "src/core/time.ts"
+          },
+          {
+            "file": "src/modules/sales/service.ts",
+            "line": 1,
+            "to": "src/core/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/modules/users/actor.ts",
+            "line": 2,
+            "to": "src/core/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/modules/users/authService.ts",
+            "line": 2,
+            "to": "src/core/errors.ts"
+          },
+          {
+            "file": "src/modules/users/authService.ts",
+            "line": 3,
+            "to": "src/core/audit.ts"
+          },
+          {
+            "file": "src/modules/users/authService.ts",
+            "line": 4,
+            "to": "src/core/auth.ts"
+          },
+          {
+            "file": "src/modules/users/authService.ts",
+            "line": 17,
+            "to": "src/core/scope.ts"
+          },
+          {
+            "file": "src/modules/users/authService.ts",
+            "line": 18,
+            "to": "src/core/time.ts"
+          },
+          {
+            "file": "src/modules/users/authService.ts",
+            "line": 19,
+            "to": "src/core/txn.ts"
+          },
+          {
+            "file": "src/modules/users/authService.ts",
+            "line": 20,
+            "to": "src/core/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/modules/users/controller.ts",
+            "line": 3,
+            "to": "src/core/auth.ts"
+          },
+          {
+            "file": "src/modules/users/controller.ts",
+            "line": 4,
+            "to": "src/core/http.ts"
+          },
+          {
+            "file": "src/modules/users/defaultRoles.ts",
+            "line": 1,
+            "to": "src/core/permissions.ts"
+          },
+          {
+            "file": "src/modules/users/defaultRoles.ts",
+            "line": 2,
+            "to": "src/core/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/modules/users/present.ts",
+            "line": 1,
+            "to": "src/core/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/modules/users/routes.ts",
+            "line": 2,
+            "to": "src/core/http.ts"
+          },
+          {
+            "file": "src/modules/users/routes.ts",
+            "line": 3,
+            "to": "src/core/permissions.ts"
+          },
+          {
+            "file": "src/modules/users/schema.ts",
+            "line": 3,
+            "to": "src/core/permissions.ts"
+          },
+          {
+            "file": "src/modules/users/service.ts",
+            "line": 2,
+            "to": "src/core/errors.ts"
+          },
+          {
+            "file": "src/modules/users/service.ts",
+            "line": 3,
+            "to": "src/core/audit.ts"
+          },
+          {
+            "file": "src/modules/users/service.ts",
+            "line": 4,
+            "to": "src/core/auth.ts"
+          },
+          {
+            "file": "src/modules/users/service.ts",
+            "line": 5,
+            "to": "src/core/auth.ts"
+          },
+          {
+            "file": "src/modules/users/service.ts",
+            "line": 6,
+            "to": "src/core/page.ts"
+          },
+          {
+            "file": "src/modules/users/service.ts",
+            "line": 7,
+            "to": "src/core/permissions.ts"
+          },
+          {
+            "file": "src/modules/users/service.ts",
+            "line": 8,
+            "to": "src/core/txn.ts"
+          },
+          {
+            "file": "src/modules/users/service.ts",
+            "line": 9,
+            "to": "src/core/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/seed/catalog.ts",
+            "line": 1,
+            "to": "src/core/txn.ts"
+          },
+          {
+            "file": "src/seed/catalog.ts",
+            "line": 2,
+            "to": "src/core/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/seed/catalog.ts",
+            "line": 8,
+            "to": "src/core/gstin.ts"
+          },
+          {
+            "file": "src/seed/index.ts",
+            "line": 4,
+            "to": "src/core/db.ts"
+          },
+          {
+            "file": "src/seed/index.ts",
+            "line": 5,
+            "to": "src/core/logger.ts"
+          },
+          {
+            "file": "src/seed/run.ts",
+            "line": 1,
+            "to": "src/core/logger.ts"
+          },
+          {
+            "file": "src/seed/run.ts",
+            "line": 2,
+            "to": "src/core/gstin.ts"
+          }
+        ],
+        "threshold": {
+          "minFiles": 3
+        }
+      },
+      "supportedFixes": [
+        "add an entry file to src/core that re-exports what other modules use, and import from it",
+        "if deep imports are the project convention, set rules.coupling.internalLeak.entries or ignore the rule in the analysis config"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/app.ts",
+          "src/core/audit.ts",
+          "src/core/auth.ts",
+          "src/core/counters.ts",
+          "src/core/db.ts",
+          "src/core/errors.ts",
+          "src/core/gstin.ts",
+          "src/core/http.ts",
+          "src/core/idempotency.ts",
+          "src/core/insertOnly.ts",
+          "src/core/logger.ts",
+          "src/core/outbox.ts",
+          "src/core/page.ts",
+          "src/core/permissions.ts",
+          "src/core/scope.ts",
+          "src/core/time.ts",
+          "src/core/txn.ts",
+          "src/core/types.ts",
+          "src/index.ts",
+          "src/jobs/outboxWorker.ts",
+          "src/middleware/auth.ts",
+          "src/middleware/rateLimit.ts",
+          "src/modules/accounting/model.ts",
+          "src/modules/accounting/service.ts",
+          "src/modules/customers/routes.ts",
+          "src/modules/customers/service.ts",
+          "src/modules/identifiers/controller.ts",
+          "src/modules/identifiers/routes.ts",
+          "src/modules/identifiers/service.ts",
+          "src/modules/inventory/model.ts",
+          "src/modules/inventory/routes.ts",
+          "src/modules/inventory/service.ts",
+          "src/modules/operations/routes.ts",
+          "src/modules/operations/service.ts",
+          "src/modules/organization/controller.ts",
+          "src/modules/organization/routes.ts",
+          "src/modules/organization/service.ts",
+          "src/modules/pos/billRoutes.ts",
+          "src/modules/pos/billing.ts",
+          "src/modules/pos/service.ts",
+          "src/modules/pricing/service.ts",
+          "src/modules/products/controller.ts",
+          "src/modules/products/model.ts",
+          "src/modules/products/routes.ts",
+          "src/modules/products/service.ts",
+          "src/modules/reports/routes.ts",
+          "src/modules/reports/service.ts",
+          "src/modules/sales/service.ts",
+          "src/modules/users/actor.ts",
+          "src/modules/users/authService.ts",
+          "src/modules/users/controller.ts",
+          "src/modules/users/defaultRoles.ts",
+          "src/modules/users/present.ts",
+          "src/modules/users/routes.ts",
+          "src/modules/users/schema.ts",
+          "src/modules/users/service.ts",
+          "src/seed/catalog.ts",
+          "src/seed/index.ts",
+          "src/seed/run.ts"
+        ],
+        "sha256": "b1a155e1322aa9bc7e5276ca378042997413eee38c65dbc1ad169fe926768f59"
+      }
+    },
+    {
+      "id": "COUP-76a475d17aa7",
+      "code": "coupling/internal-leak",
+      "dimension": "coupling",
+      "severity": "info",
+      "confidence": 1,
+      "message": "src/modules has no entry file: 3 modules import 19 of its 46 files directly (19 imports).",
+      "subject": {
+        "module": "src-modules"
+      },
+      "evidence": {
+        "entries": [],
+        "entrySource": "none",
+        "internalFiles": [
+          "src/modules/accounting/service.ts",
+          "src/modules/customers/routes.ts",
+          "src/modules/customers/service.ts",
+          "src/modules/identifiers/routes.ts",
+          "src/modules/inventory/routes.ts",
+          "src/modules/inventory/service.ts",
+          "src/modules/operations/routes.ts",
+          "src/modules/organization/routes.ts",
+          "src/modules/organization/service.ts",
+          "src/modules/pos/billRoutes.ts",
+          "src/modules/pos/service.ts",
+          "src/modules/pricing/service.ts",
+          "src/modules/products/routes.ts",
+          "src/modules/products/service.ts",
+          "src/modules/reports/routes.ts",
+          "src/modules/users/authService.ts",
+          "src/modules/users/defaultRoles.ts",
+          "src/modules/users/routes.ts",
+          "src/modules/users/service.ts"
+        ],
+        "moduleFiles": 46,
+        "consumers": [
+          "src",
+          "src-middleware",
+          "src-seed"
+        ],
+        "viaEntry": 0,
+        "totalImports": 19,
+        "files": [
+          "src/app.ts",
+          "src/middleware/auth.ts",
+          "src/seed/catalog.ts",
+          "src/seed/run.ts"
+        ],
+        "imports": [
+          {
+            "file": "src/app.ts",
+            "line": 8,
+            "to": "src/modules/identifiers/routes.ts"
+          },
+          {
+            "file": "src/app.ts",
+            "line": 9,
+            "to": "src/modules/inventory/routes.ts"
+          },
+          {
+            "file": "src/app.ts",
+            "line": 10,
+            "to": "src/modules/organization/routes.ts"
+          },
+          {
+            "file": "src/app.ts",
+            "line": 11,
+            "to": "src/modules/pos/billRoutes.ts"
+          },
+          {
+            "file": "src/app.ts",
+            "line": 12,
+            "to": "src/modules/customers/routes.ts"
+          },
+          {
+            "file": "src/app.ts",
+            "line": 13,
+            "to": "src/modules/products/routes.ts"
+          },
+          {
+            "file": "src/app.ts",
+            "line": 14,
+            "to": "src/modules/reports/routes.ts"
+          },
+          {
+            "file": "src/app.ts",
+            "line": 15,
+            "to": "src/modules/users/routes.ts"
+          },
+          {
+            "file": "src/app.ts",
+            "line": 16,
+            "to": "src/modules/operations/routes.ts"
+          },
+          {
+            "file": "src/middleware/auth.ts",
+            "line": 4,
+            "to": "src/modules/users/authService.ts"
+          },
+          {
+            "file": "src/seed/catalog.ts",
+            "line": 3,
+            "to": "src/modules/accounting/service.ts"
+          },
+          {
+            "file": "src/seed/catalog.ts",
+            "line": 4,
+            "to": "src/modules/customers/service.ts"
+          },
+          {
+            "file": "src/seed/catalog.ts",
+            "line": 5,
+            "to": "src/modules/inventory/service.ts"
+          },
+          {
+            "file": "src/seed/catalog.ts",
+            "line": 6,
+            "to": "src/modules/pricing/service.ts"
+          },
+          {
+            "file": "src/seed/catalog.ts",
+            "line": 7,
+            "to": "src/modules/products/service.ts"
+          },
+          {
+            "file": "src/seed/run.ts",
+            "line": 3,
+            "to": "src/modules/organization/service.ts"
+          },
+          {
+            "file": "src/seed/run.ts",
+            "line": 4,
+            "to": "src/modules/pos/service.ts"
+          },
+          {
+            "file": "src/seed/run.ts",
+            "line": 5,
+            "to": "src/modules/users/defaultRoles.ts"
+          },
+          {
+            "file": "src/seed/run.ts",
+            "line": 6,
+            "to": "src/modules/users/service.ts"
+          }
+        ],
+        "threshold": {
+          "minFiles": 3
+        }
+      },
+      "supportedFixes": [
+        "add an entry file to src/modules that re-exports what other modules use, and import from it",
+        "if deep imports are the project convention, set rules.coupling.internalLeak.entries or ignore the rule in the analysis config"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/app.ts",
+          "src/middleware/auth.ts",
+          "src/modules/accounting/service.ts",
+          "src/modules/customers/routes.ts",
+          "src/modules/customers/service.ts",
+          "src/modules/identifiers/routes.ts",
+          "src/modules/inventory/routes.ts",
+          "src/modules/inventory/service.ts",
+          "src/modules/operations/routes.ts",
+          "src/modules/organization/routes.ts",
+          "src/modules/organization/service.ts",
+          "src/modules/pos/billRoutes.ts",
+          "src/modules/pos/service.ts",
+          "src/modules/pricing/service.ts",
+          "src/modules/products/routes.ts",
+          "src/modules/products/service.ts",
+          "src/modules/reports/routes.ts",
+          "src/modules/users/authService.ts",
+          "src/modules/users/defaultRoles.ts",
+          "src/modules/users/routes.ts",
+          "src/modules/users/service.ts",
+          "src/seed/catalog.ts",
+          "src/seed/run.ts"
+        ],
+        "sha256": "c37e1951527d7b88776a03a3812d876f1ac07239a81e200c8241c2c01601b23c"
+      }
+    }
+  ]
+}

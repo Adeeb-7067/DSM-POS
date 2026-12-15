@@ -1,0 +1,23 @@
+# Single-node replica set so local development can run transactions.
+# The member is advertised as localhost:27017 so the app on the host can connect.
+services:
+  mongo:
+    image: mongo:7
+    ports:
+      - "27017:27017"
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    volumes:
+      - dsm-mongo:/data/db
+  mongo-init:
+    image: mongo:7
+    depends_on:
+      - mongo
+    restart: "no"
+    entrypoint:
+      - bash
+      - -c
+      - |
+        until mongosh --host mongo --quiet --eval "db.adminCommand({ ping: 1 })" >/dev/null 2>&1; do sleep 1; done
+        mongosh --host mongo --quiet --eval "try { rs.status().ok } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27017' }] }) }"
+volumes:
+  dsm-mongo:

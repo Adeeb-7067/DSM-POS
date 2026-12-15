@@ -1,0 +1,52 @@
+import { IST_TIMEZONE } from '../../../shared/src/index';
+
+export { IST_TIMEZONE };
+
+export interface IstDate {
+  year: number;
+  month: number;
+  day: number;
+}
+
+/** Calendar date in Asia/Kolkata. Financial year and "today" use this, never UTC. */
+export function istDate(date = new Date()): IstDate {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: IST_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const read = (type: string) => {
+    const part = parts.find((item) => item.type === type);
+    return Number(part?.value ?? '0');
+  };
+  return { year: read('year'), month: read('month'), day: read('day') };
+}
+
+/** FY label for document numbers. 11 Dec 2026 → "26-27". 31 Mar 2026 IST → "25-26". */
+export function financialYearLabel(date = new Date()): string {
+  const { year, month } = istDate(date);
+  const start = month >= 4 ? year : year - 1;
+  return `${String(start).slice(2)}-${String(start + 1).slice(2)}`;
+}
+
+/** Midnight at the start of an IST day, as a UTC instant. offsetDays 0 is today, -1 is yesterday. */
+export function istDayStart(offsetDays = 0): Date {
+  const today = istDate();
+  const noonUtc = Date.UTC(today.year, today.month - 1, today.day, 12, 0, 0);
+  const shifted = new Date(noonUtc + offsetDays * 86_400_000);
+  const day = istDate(shifted);
+  return new Date(Date.UTC(day.year, day.month - 1, day.day, 0, 0, 0) - 5.5 * 60 * 60 * 1000);
+}
+
+export function formatIst(date: Date): string {
+  return new Intl.DateTimeFormat('en-IN', {
+    timeZone: IST_TIMEZONE,
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  }).format(date);
+}

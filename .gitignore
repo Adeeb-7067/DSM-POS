@@ -1,0 +1,10 @@
+node_modules
+dist
+.env
+*.log
+coverage
+server/tests/.mongo-uri
+.DS_Store
+*.tsbuildinfo
+graphify-out/
+.agents/vendor/
