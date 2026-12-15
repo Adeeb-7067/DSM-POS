@@ -1,4 +1,4 @@
-import { IST_TIMEZONE } from '../../../shared/src/index';
+import { IST_TIMEZONE } from '../../../source-of-truth/src/index';
 
 export { IST_TIMEZONE };
 

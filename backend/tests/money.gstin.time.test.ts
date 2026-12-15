@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatInrFromPaise, parseInrToPaise } from '../../shared/src/money';
+import { formatInrFromPaise, parseInrToPaise } from '../../source-of-truth/src/money';
 import { buildGstin, validateGstin } from '../src/core/gstin';
 import { financialYearLabel, istDate } from '../src/core/time';
 import { formatGstNumber } from '../src/core/counters';

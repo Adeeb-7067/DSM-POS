@@ -1,5 +1,5 @@
 import { AppError } from './errors';
-import { isPaise, parseInrToPaise, formatInrFromPaise } from '../../../shared/src/money';
+import { isPaise, parseInrToPaise, formatInrFromPaise } from '../../../source-of-truth/src/money';
 
 export { formatInrFromPaise, isPaise };
 

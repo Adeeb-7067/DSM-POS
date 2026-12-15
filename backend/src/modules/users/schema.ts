@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { loginBodySchema } from '../../../../shared/src/index';
+import { loginBodySchema } from '../../../../source-of-truth/src/index';
 import { ALL_PERMISSIONS } from '../../core/permissions';
 import { objectIdSchema, pageQuerySchema } from '../organization/schema';
 

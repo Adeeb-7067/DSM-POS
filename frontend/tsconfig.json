@@ -14,7 +14,7 @@
     "moduleDetection": "force",
     "baseUrl": ".",
     "paths": {
-      "@shared": ["../shared/src/index.ts"]
+      "@shared": ["../source-of-truth/src/index.ts"]
     }
   },
   "include": ["src"]

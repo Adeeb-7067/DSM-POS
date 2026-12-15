@@ -19,7 +19,7 @@ npm run seed
 npm run dev
 ```
 
-If Docker is not installed, `npm run dev:memory` starts a temporary database, loads the seed, and runs the API. Open a second terminal and run `npm run dev -w client`. That database is empty again when you stop the process.
+If Docker is not installed, `npm run dev:memory` starts a temporary database, loads the seed, and runs the API. Open a second terminal and run `npm run dev -w frontend`. That database is empty again when you stop the process.
 
 - API: http://localhost:3848
 - App: http://localhost:3847
@@ -54,13 +54,13 @@ Tests start their own replica set (`mongodb-memory-server`). The first run downl
 ## Layout
 
 ```
-shared/src     money formatting and the login schema, used by the API and the app
-server/src/core        transactions, auth tokens, scope, audit, counters, idempotency, outbox
-server/src/modules     organization, users, registers
-server/src/jobs        outbox worker
-server/src/seed
-client/src             sign-in and the branch home
+source-of-truth/   the rules both sides share: money, India time, login shape
+backend/src/core   transactions, auth, scope, audit, counters, idempotency
+backend/src/modules
+frontend/src       the shop screens
 ```
+
+Read [source-of-truth/README.md](source-of-truth/README.md) before changing money, tax, stock, or document numbers.
 
 A module’s models are only used by that module’s service. Money is integer paise. Audit logs are insert-only.
 

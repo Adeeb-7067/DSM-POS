@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      '@shared': fileURLToPath(new URL('../shared/src/index.ts', import.meta.url)),
+      '@shared': fileURLToPath(new URL('../source-of-truth/src/index.ts', import.meta.url)),
     },
   },
   server: {
