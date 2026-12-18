@@ -182,7 +182,7 @@ export async function resolveCode(actor: Actor, input: { code: string; locationI
   } else if (product.trackingMode === 'serial') {
     throw new AppError(
       'SERIAL_REQUIRED',
-      `${product.name} is tracked by serial number. Sell it from goods receipt once a unit label exists.`,
+      `${product.name} is tracked by serial number. Scan the serial label on the unit instead of the product code.`,
       409,
     );
   }

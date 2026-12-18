@@ -22,7 +22,10 @@ customerRoutes.post(
   validate({
     body: z.object({
       name: z.string().trim().min(1),
-      phone: z.string().regex(/^[6-9]\d{9}$/).optional(),
+      phone: z.preprocess(
+        (value) => (typeof value === 'string' ? value.replace(/[\s-]/g, '').replace(/^(\+?91|0)(?=\d{10}$)/, '') : value),
+        z.string().regex(/^[6-9]\d{9}$/, 'Phone must be a 10-digit mobile number.'),
+      ).optional(),
       email: z.string().email().optional(),
       gstin: z.string().optional(),
       type: z.enum(['individual', 'business']).optional(),

@@ -39,13 +39,51 @@ export function notFound(req: Request, res: Response): void {
   });
 }
 
+const FIELD_LABELS: Record<string, string> = { hsn: 'HSN', gstin: 'GSTIN', mrp: 'MRP', qty: 'quantity', sku: 'SKU' };
+
+function fieldLabel(path: (string | number)[]): string {
+  const parts = path.map((part) => typeof part === 'number'
+    ? `line ${part + 1}`
+    : FIELD_LABELS[part.toLowerCase()] ?? part.replace(/Paise$/, '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase());
+  const text = parts.join(' ').trim() || 'a field';
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function issueText(message: string): string {
+  const rules: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
+    [/^String must contain at least (\d+) character/, (m) => m[1] === '1' ? 'is required' : `needs at least ${m[1]} characters`],
+    [/^String must contain at most (\d+) character/, (m) => `can be at most ${m[1]} characters`],
+    [/^Number must be greater than 0$/, () => 'must be more than 0'],
+    [/^Number must be greater than or equal to 0$/, () => 'cannot be negative'],
+    [/^Number must be greater than or equal to (-?\d+)/, (m) => `must be at least ${m[1]}`],
+    [/^Number must be less than or equal to (-?\d+)/, (m) => `must be ${m[1]} or less`],
+    [/^Expected integer, received float$/, () => 'must be a whole number'],
+    [/^Array must contain at least 1 element/, () => 'needs at least one item'],
+    [/^(Invalid|Required)$/, (m) => m[1] === 'Required' ? 'is required' : 'is not valid'],
+  ];
+  for (const [pattern, render] of rules) {
+    const match = message.match(pattern);
+    if (match) return render(match);
+  }
+  return '';
+}
+
+/** First Zod issue as one sentence that names the field, e.g. "Phone is not valid." */
+export function validationMessage(err: ZodError): string {
+  const issue = err.issues[0];
+  if (!issue) return 'Some fields need correcting. Check the details and try again.';
+  const text = issueText(issue.message);
+  if (!text) return /[.!?]$/.test(issue.message) ? issue.message : `${fieldLabel(issue.path)}: ${issue.message}.`;
+  return `${fieldLabel(issue.path)} ${text}.`;
+}
+
 export function errorHandler(err: unknown, req: Request, res: Response, _next: NextFunction): void {
   if (res.headersSent) return;
 
   if (err instanceof ZodError) {
     res.status(400).json({
       code: 'VALIDATION',
-      message: 'Some fields need correcting. Check the details and try again.',
+      message: validationMessage(err),
       details: err.issues.map((issue) => ({
         path: issue.path.join('.'),
         message: issue.message,

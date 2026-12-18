@@ -47,6 +47,7 @@ export interface AuditDoc {
   action: string;
   entity: string;
   entityId: string | null;
+  reason: string | null;
   createdAt: Date;
 }
 

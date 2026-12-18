@@ -4,9 +4,11 @@ import { assertConfig, config } from './config';
 import { connectDb, disconnectDb, initModels } from './core/db';
 import { logger } from './core/logger';
 import { startOutboxWorker } from './jobs/outboxWorker';
+import { startStockCheck } from './jobs/stockCheck';
 
 assertConfig();
 const stopWorker = startOutboxWorker();
+const stopStockCheck = startStockCheck();
 
 connectDb()
   .then(() => initModels())
@@ -16,6 +18,7 @@ connectDb()
     });
     const shutdown = () => {
       stopWorker();
+      stopStockCheck();
       server.close(() => {
         disconnectDb()
           .then(() => process.exit(0))

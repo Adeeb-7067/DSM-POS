@@ -2,6 +2,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/rea
 import { useMemo, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import QRCode from 'qrcode';
+import { parseInrToPaise } from '@shared';
 import {
   AlertTriangle,
   Banknote,
@@ -34,7 +35,9 @@ import { FilterBar, FilterChip, KpiCard, KpiGrid, Surface } from '../../componen
 import { ImagePicker } from '../../components/ImagePicker';
 import { ApiError, api } from '../../lib/api';
 import { useDesk } from '../../app/Layout';
-import { formatIst } from '../../lib/format';
+import { useAuth } from '../../app/AuthContext';
+import { can } from '../../lib/permissions';
+import { formatIst, labelOf } from '../../lib/format';
 
 interface RecordRow {
   id: string;
@@ -47,7 +50,7 @@ interface RecordRow {
   createdAt?: string;
 }
 
-const SETTLED = new Set(['done', 'closed', 'converted', 'received', 'inactive', 'approved', 'rejected']);
+const SETTLED = new Set(['done', 'closed', 'converted', 'received', 'inactive', 'approved', 'rejected', 'posted']);
 
 function recordKpis(items: RecordRow[]) {
   const open = items.filter((row) => !SETTLED.has(row.status)).length;
@@ -61,8 +64,7 @@ function isOpenStatus(status: string) {
 }
 
 function rupees(value: string): number {
-  const amount = Math.round(Number(value || '0') * 100);
-  return Number.isFinite(amount) ? amount : 0;
+  return parseInrToPaise(value || '0') ?? 0;
 }
 
 export function RecordsPage({ kind, title, subtitle, amountLabel = 'Amount ₹', extra }: { kind: string; title: string; subtitle: string; amountLabel?: string; extra?: string }) {
@@ -73,6 +75,16 @@ export function RecordsPage({ kind, title, subtitle, amountLabel = 'Amount ₹',
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [closingId, setClosingId] = useState<string | null>(null);
+  const [counted, setCounted] = useState('');
+  const [closeNote, setCloseNote] = useState('');
+  const [closePin, setClosePin] = useState('');
+  const [needPin, setNeedPin] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [moveAmount, setMoveAmount] = useState('');
+  const [moveReason, setMoveReason] = useState('');
+  const [notice, setNotice] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ expectedPaise: number; openingPaise: number; cashCollectionsPaise: number; cashSalesPaise: number; cashRefundPaise: number; upiPaise: number; cardPaise: number; paidInPaise: number; paidOutPaise: number } | null>(null);
   const rows = useQuery({
     queryKey: ['desk', kind, q],
     queryFn: () => api<{ items: RecordRow[] }>(`/api/v1/desk/records?kind=${kind}${q ? `&q=${encodeURIComponent(q)}` : ''}`),
@@ -144,20 +156,125 @@ export function RecordsPage({ kind, title, subtitle, amountLabel = 'Amount ₹',
             <Td className="font-semibold">
               {row.title}
               <div className="text-xs font-normal text-mute">{String(row.data?.note ?? '')}</div>
+              {kind === 'shift' && row.data?.close ? (() => {
+                const close = row.data.close as { countedPaise: number; expectedPaise: number; differencePaise: number; note?: string; approvedBy?: string | null };
+                return (
+                  <div className={`text-xs font-normal ${close.differencePaise === 0 ? 'text-mute' : 'text-red-700'}`}>
+                    Counted <MoneyText paise={close.countedPaise} /> · expected <MoneyText paise={close.expectedPaise} /> · {close.differencePaise === 0 ? 'no difference' : <>{close.differencePaise < 0 ? 'short' : 'over'} <MoneyText paise={Math.abs(close.differencePaise)} /></>}
+                    {close.note ? ` · ${close.note}` : ''}{close.approvedBy ? ` · approved by ${close.approvedBy}` : ''}
+                  </div>
+                );
+              })() : null}
             </Td>
-            <Td className="capitalize text-mute">{row.status}</Td>
+            <Td className="text-mute">{labelOf(row.status)}</Td>
             <Td align="right">{kind === 'promo' ? `${Number(row.data?.percent ?? 0)}%` : <MoneyText paise={row.amountPaise} />}</Td>
             <Td>
               <div className="flex flex-wrap gap-2">
                 {kind === 'quote' && row.status !== 'converted' ? <button type="button" className="text-sm font-semibold text-orange" onClick={() => convert.mutate(row.id)}>Convert to bill</button> : null}
                 {kind === 'purchaseOrder' && row.status !== 'received' ? <button type="button" className="text-sm font-semibold text-orange" onClick={() => receive.mutate(row.id)}>Receive stock</button> : null}
-                {row.status !== 'closed' && row.status !== 'done' ? <button type="button" className="text-sm font-semibold text-ink/60" onClick={() => update.mutate({ id: row.id, status: kind === 'shift' ? 'closed' : 'done' })}>{kind === 'shift' ? 'Close register' : 'Mark done'}</button> : null}
+                {kind === 'shift' && row.status === 'open' ? (
+                  <button
+                    type="button"
+                    className="text-sm font-semibold text-orange"
+                    onClick={() => {
+                      setClosingId(row.id);
+                      setPreview(null);
+                      setCounted('');
+                      setCloseNote('');
+                      setClosePin('');
+                      setNeedPin(false);
+                      void api<typeof preview & object>(`/api/v1/desk/shifts/${row.id}`)
+                        .then((body) => { setPreview(body); setError(null); })
+                        .catch((err: unknown) => setError(err instanceof ApiError ? err.message : 'Could not load this register.'));
+                    }}
+                  >
+                    Count cash
+                  </button>
+                ) : null}
+                {kind !== 'shift' && row.status !== 'closed' && row.status !== 'done' ? <button type="button" className="text-sm font-semibold text-ink/60" onClick={() => update.mutate({ id: row.id, status: 'done' })}>Mark done</button> : null}
                 {kind === 'promo' ? <button type="button" className="text-sm font-semibold text-ink/60" onClick={() => update.mutate({ id: row.id, status: row.status === 'inactive' ? 'open' : 'inactive' })}>{row.status === 'inactive' ? 'Activate' : 'Pause'}</button> : null}
               </div>
             </Td>
           </tr>
         ))}
       </DataTable>
+      {notice ? <p className="mt-3 text-sm text-emerald-700" role="status">{notice}</p> : null}
+      {kind === 'shift' && closingId && preview ? (() => {
+        const countedPaise = parseInrToPaise(counted || '');
+        const differencePaise = countedPaise == null ? null : countedPaise - preview.expectedPaise;
+        const moveCash = (direction: 'in' | 'out') => {
+          const amountPaise = parseInrToPaise(moveAmount || '');
+          if (amountPaise == null || amountPaise < 1) { setError('Enter a cash amount above ₹0 to pay in or out.'); return; }
+          if (moveReason.trim().length < 3) { setError('Say why cash is being paid in or out.'); return; }
+          void api(`/api/v1/desk/shifts/${closingId}/cash`, { method: 'POST', body: JSON.stringify({ direction, amountPaise, reason: moveReason.trim() }) })
+            .then((body) => {
+              setPreview(body as typeof preview);
+              setMoveAmount('');
+              setMoveReason('');
+              setError(null);
+              setNotice(`${direction === 'out' ? 'Paid out' : 'Paid in'} ₹${(amountPaise / 100).toFixed(2)}.`);
+            })
+            .catch((err: unknown) => setError(err instanceof ApiError ? err.message : 'Could not record this cash movement.'));
+        };
+        return (
+          <form
+            className="mt-4 grid gap-3 surface p-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (countedPaise == null || countedPaise < 0) { setError('Enter the cash you counted in the drawer.'); return; }
+              if (closing) return;
+              setClosing(true);
+              void api<{ differencePaise: number }>(`/api/v1/desk/shifts/${closingId}/close`, {
+                method: 'POST',
+                body: JSON.stringify({ countedPaise, note: closeNote || undefined, approval: closePin ? { pin: closePin } : undefined }),
+              })
+                .then(async (body) => {
+                  setClosingId(null);
+                  setPreview(null);
+                  setCounted('');
+                  setCloseNote('');
+                  setClosePin('');
+                  setNeedPin(false);
+                  setError(null);
+                  setNotice(body.differencePaise === 0 ? 'Register closed. Cash matched.' : `Register closed ${body.differencePaise < 0 ? 'short' : 'over'} by ₹${(Math.abs(body.differencePaise) / 100).toFixed(2)}.`);
+                  await client.invalidateQueries({ queryKey: ['desk', kind] });
+                })
+                .catch((err: unknown) => {
+                  if (err instanceof ApiError && err.code === 'APPROVAL_REQUIRED') setNeedPin(true);
+                  if (err instanceof ApiError && err.code === 'CONFLICT') {
+                    void api<typeof preview & object>(`/api/v1/desk/shifts/${closingId}`).then((body) => setPreview(body)).catch(() => undefined);
+                  }
+                  setError(err instanceof ApiError ? err.message : 'Could not close this register.');
+                })
+                .finally(() => setClosing(false));
+            }}
+          >
+            <p className="text-sm">
+              Opening <MoneyText paise={preview.openingPaise} /> + cash sales <MoneyText paise={preview.cashSalesPaise} /> + dues and wallet cash collected <MoneyText paise={preview.cashCollectionsPaise} /> − refunds <MoneyText paise={preview.cashRefundPaise} /> + paid in <MoneyText paise={preview.paidInPaise} /> − paid out <MoneyText paise={preview.paidOutPaise} /> = <strong>expected cash <MoneyText paise={preview.expectedPaise} /></strong>
+              <span className="block text-xs text-mute">Not in the drawer: UPI <MoneyText paise={preview.upiPaise} /> · card <MoneyText paise={preview.cardPaise} /></span>
+            </p>
+            <div className="grid gap-2 md:grid-cols-[1fr_1.4fr_auto_auto]">
+              <input className="rounded-lg border border-line px-3 py-2 text-sm" aria-label="Pay in or out amount" placeholder="Pay in / out ₹" value={moveAmount} onChange={(event) => setMoveAmount(event.target.value)} />
+              <input className="rounded-lg border border-line px-3 py-2 text-sm" aria-label="Reason for cash movement" placeholder="Reason, e.g. tea for staff" value={moveReason} onChange={(event) => setMoveReason(event.target.value)} />
+              <Button type="button" onClick={() => moveCash('in')}>Pay in</Button>
+              <Button type="button" onClick={() => moveCash('out')}>Pay out</Button>
+            </div>
+            <div className="grid gap-2 md:grid-cols-[1fr_1.4fr_auto]">
+              <input className="rounded-lg border border-line px-3 py-2 text-sm" aria-label="Counted cash" placeholder="Counted cash ₹" value={counted} onChange={(event) => setCounted(event.target.value)} />
+              <input className="rounded-lg border border-line px-3 py-2 text-sm" aria-label="Close note" placeholder="Note if the cash differs" value={closeNote} onChange={(event) => setCloseNote(event.target.value)} />
+              <Button type="submit" variant="orange" disabled={closing}>{closing ? 'Closing…' : 'Close register'}</Button>
+            </div>
+            {differencePaise != null ? (
+              <p className={`text-sm font-semibold ${differencePaise === 0 ? 'text-emerald-700' : 'text-red-700'}`}>
+                {differencePaise === 0 ? 'Counted cash matches.' : <>Drawer is {differencePaise < 0 ? 'short' : 'over'} by <MoneyText paise={Math.abs(differencePaise)} />.</>}
+              </p>
+            ) : null}
+            {needPin ? (
+              <input className="max-w-xs rounded-lg border border-line px-3 py-2 text-sm" type="password" inputMode="numeric" aria-label="Manager PIN" placeholder="Manager PIN" value={closePin} onChange={(event) => setClosePin(event.target.value)} />
+            ) : null}
+          </form>
+        );
+      })() : null}
     </div>
   );
 }
@@ -165,7 +282,7 @@ export function RecordsPage({ kind, title, subtitle, amountLabel = 'Amount ₹',
 export function QuotePage() {
   const client = useQueryClient();
   const desk = useDesk();
-  const products = useQuery({ queryKey: ['products', 'all'], queryFn: () => api<{ items: Array<{ name: string; stockItems: Array<{ id: string; sku: string }> }> }>('/api/v1/products?limit=100') });
+  const products = useQuery({ queryKey: ['products', 'all'], queryFn: () => api<{ items: Array<{ name: string; stockItems: Array<{ id: string; sku: string; sellingPricePaise?: number }> }> }>('/api/v1/products?limit=100') });
   const branches = useQuery({ queryKey: ['branches'], queryFn: () => api<{ items: Array<{ id: string }> }>('/api/v1/branches?limit=20') });
   const branchId = desk.activeBranchId || desk.branchId || branches.data?.items[0]?.id || '';
   const locations = useQuery({
@@ -173,7 +290,8 @@ export function QuotePage() {
     enabled: Boolean(branchId),
     queryFn: () => api<{ items: Array<{ id: string; name: string; sellable: boolean }> }>(`/api/v1/locations?branchId=${branchId}&limit=20`),
   });
-  const options = useMemo(() => (products.data?.items ?? []).flatMap((product) => product.stockItems.map((item) => ({ id: item.id, label: `${product.name} · ${item.sku}` }))), [products.data]);
+  const options = useMemo(() => (products.data?.items ?? []).flatMap((product) => product.stockItems.map((item) => ({ id: item.id, label: `${product.name} · ${item.sku}`, pricePaise: item.sellingPricePaise ?? 0 }))), [products.data]);
+  const priceById = useMemo(() => new Map(options.map((o) => [o.id, o.pricePaise])), [options]);
   const defaultItem = options.find((item) => item.label.includes('DSM-DHT22'))?.id ?? options[0]?.id ?? '';
   const [title, setTitle] = useState('');
   const [phone, setPhone] = useState('');
@@ -183,19 +301,24 @@ export function QuotePage() {
   const [error, setError] = useState<string | null>(null);
   const rows = useQuery({ queryKey: ['desk', 'quote'], queryFn: () => api<{ items: RecordRow[] }>('/api/v1/desk/records?kind=quote') });
   const create = useMutation({
-    mutationFn: () => api('/api/v1/desk/records', {
-      method: 'POST',
-      body: JSON.stringify({
-        kind: 'quote',
-        title,
-        data: {
-          phone,
-          customerName: title,
-          locationId: locations.data?.items.find((item) => item.sellable)?.id ?? locations.data?.items[0]?.id,
-          lines: draft.length ? draft : [{ stockItemId: stockItemId || defaultItem, qty: Number(qty) }],
-        },
-      }),
-    }),
+    mutationFn: () => {
+      const lines = draft.length ? draft : [{ stockItemId: stockItemId || defaultItem, qty: Number(qty) }];
+      const amountPaise = lines.reduce((sum, line) => sum + (priceById.get(line.stockItemId) ?? 0) * line.qty, 0);
+      return api('/api/v1/desk/records', {
+        method: 'POST',
+        body: JSON.stringify({
+          kind: 'quote',
+          title,
+          amountPaise,
+          data: {
+            phone,
+            customerName: title,
+            locationId: locations.data?.items.find((item) => item.sellable)?.id ?? locations.data?.items[0]?.id,
+            lines,
+          },
+        }),
+      });
+    },
     onSuccess: async () => { setError(null); setTitle(''); setDraft([]); await client.invalidateQueries({ queryKey: ['desk', 'quote'] }); },
     onError: (err) => setError(err instanceof ApiError ? err.message : 'Could not save the quote.'),
   });
@@ -258,8 +381,17 @@ export function OrderPage() {
   const [stockItemId, setStockItemId] = useState('');
   const [qty, setQty] = useState('1');
   const [cost, setCost] = useState('');
-  const [draft, setDraft] = useState<Array<{ stockItemId: string; qty: number; unitCostPaise: number }>>([]);
+  const [draft, setDraft] = useState<Array<{ stockItemId: string; qty: number; unitCostPaise: number }>>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.getAll('line').flatMap((line) => {
+      const [stockItemId, qtyText] = line.split(':');
+      const qty = Number(qtyText);
+      if (!stockItemId || !Number.isInteger(qty) || qty < 1) return [];
+      return [{ stockItemId, qty, unitCostPaise: 0 }];
+    });
+  });
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const rows = useQuery({ queryKey: ['desk', 'purchaseOrder'], queryFn: () => api<{ items: RecordRow[] }>('/api/v1/desk/records?kind=purchaseOrder') });
   const create = useMutation({
     mutationFn: () => api('/api/v1/desk/records', {
@@ -267,22 +399,23 @@ export function OrderPage() {
       body: JSON.stringify({
         kind: 'purchaseOrder',
         title: suppliers.data?.items.find((item) => item.id === (supplierId || suppliers.data.items[0]?.id))?.name ?? 'Purchase order',
-        amountPaise: (draft.length ? draft : [{ unitCostPaise: rupees(cost), qty: Number(qty || '1') }]).reduce((sum, line) => sum + line.unitCostPaise * line.qty, 0),
+        amountPaise: draft.reduce((sum, line) => sum + line.unitCostPaise * line.qty, 0),
         data: {
           supplierId: supplierId || suppliers.data?.items[0]?.id,
           locationId: locations.data?.items.find((item) => item.receivable)?.id ?? locations.data?.items[0]?.id,
-          lines: draft.length ? draft : [{ stockItemId: stockItemId || options[0]?.id, qty: Number(qty), unitCostPaise: rupees(cost) }],
+          lines: draft,
         },
       }),
     }),
-    onSuccess: async () => { setError(null); setDraft([]); await client.invalidateQueries({ queryKey: ['desk', 'purchaseOrder'] }); },
+    onSuccess: async () => { setError(null); setNotice(`Order saved with ${draft.length} line${draft.length === 1 ? '' : 's'}.`); setDraft([]); await client.invalidateQueries({ queryKey: ['desk', 'purchaseOrder'] }); },
     onError: (err) => setError(err instanceof ApiError ? err.message : 'Could not save the purchase order.'),
   });
   const receive = useMutation({
     mutationFn: (id: string) => api(`/api/v1/desk/orders/${id}/receive`, { method: 'POST' }),
-    onSuccess: async () => { setError(null); await client.invalidateQueries({ queryKey: ['desk', 'purchaseOrder'] }); },
+    onSuccess: async () => { setError(null); setNotice('Stock received.'); await client.invalidateQueries({ queryKey: ['desk', 'purchaseOrder'] }); },
     onError: (err) => setError(err instanceof ApiError ? err.message : 'Could not receive this order.'),
   });
+  const labelById = new Map(options.map((item) => [item.id, item.label]));
   const orderItems = rows.data?.items ?? [];
   const orderKpis = recordKpis(orderItems);
   const received = orderItems.filter((row) => row.status === 'received').length;
@@ -295,7 +428,15 @@ export function OrderPage() {
         <KpiCard tone="emerald" icon={<Truck size={18} />} label="Received" value={String(received)} hint="Stock posted" />
         <KpiCard tone="orange" icon={<Banknote size={18} />} label="Order value" value={<MoneyText paise={orderKpis.totalPaise} />} hint="Listed totals" />
       </KpiGrid>
-      <form className="mb-4 grid gap-2 surface p-4 md:grid-cols-5" onSubmit={(event) => { event.preventDefault(); create.mutate(); }}>
+      <form
+        className="mb-4 grid gap-2 surface p-4 md:grid-cols-5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setNotice(null);
+          if (draft.length === 0) { setError('Add at least one line with "Add line", then save the order.'); return; }
+          create.mutate();
+        }}
+      >
         <select className="rounded-lg border border-line px-3 py-2 text-sm" value={supplierId || suppliers.data?.items[0]?.id || ''} onChange={(event) => setSupplierId(event.target.value)}>
           {(suppliers.data?.items ?? []).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
@@ -308,23 +449,41 @@ export function OrderPage() {
           <Button type="button" onClick={() => {
             const id = stockItemId || options[0]?.id;
             const count = Number(qty);
-            const unitCostPaise = rupees(cost);
-            if (!id || !Number.isInteger(count) || count < 1 || unitCostPaise < 0) { setError('Enter a quantity and a unit cost.'); return; }
+            const unitCostPaise = parseInrToPaise(cost);
+            if (!id || !Number.isInteger(count) || count < 1 || unitCostPaise == null || unitCostPaise < 0) { setError('Enter a whole quantity of at least 1 and a unit cost in rupees.'); return; }
             setDraft((rows) => [...rows, { stockItemId: id, qty: count, unitCostPaise }]);
             setError(null);
+            setNotice(null);
           }}>Add line</Button>
           <Button type="submit" variant="orange">Save order</Button>
         </div>
       </form>
-      {draft.length ? <p className="mb-3 text-sm text-ink/70">{draft.length} line{draft.length === 1 ? '' : 's'} on this order.</p> : null}
+      {draft.length ? (
+        <div className="mb-3 surface p-3 text-sm">
+          <p className="font-semibold">{draft.length} line{draft.length === 1 ? '' : 's'} on this order</p>
+          {draft.map((line, index) => (
+            <p key={`${line.stockItemId}-${index}`} className="flex justify-between gap-2 border-t border-line py-1">
+              <span>{labelById.get(line.stockItemId) ?? line.stockItemId} × {line.qty}</span>
+              <span className="flex items-center gap-3"><MoneyText paise={line.unitCostPaise * line.qty} /><button type="button" className="text-xs font-semibold text-red-600" onClick={() => setDraft((rows) => rows.filter((_, i) => i !== index))}>Remove</button></span>
+            </p>
+          ))}
+        </div>
+      ) : null}
+      {notice ? <p className="mb-3 text-sm text-emerald-700" role="status">{notice}</p> : null}
       {suppliers.data?.items.length === 0 ? <p className="mb-3 text-sm text-ink/55">Add a supplier on Purchases before ordering.</p> : null}
       {error ? <p className="mb-3 text-sm text-red-700">{error}</p> : null}
-      <RecordTable rows={rows.data?.items ?? []} action={(row) => row.status !== 'received' ? <button type="button" className="text-sm font-semibold text-orange" onClick={() => receive.mutate(row.id)}>Receive stock</button> : <span>Received</span>} />
+      <RecordTable
+        rows={rows.data?.items ?? []}
+        detail={(row) => {
+          const lines = Array.isArray(row.data?.lines) ? (row.data.lines as Array<{ stockItemId: string; qty: number }>) : [];
+          return `PO-${row.id.slice(-6).toUpperCase()} · ${row.createdAt ? formatIst(new Date(row.createdAt)) : ''} · ${lines.map((line) => `${labelById.get(line.stockItemId)?.split(' · ')[0] ?? 'Item'} × ${line.qty}`).join(', ') || 'No lines'}`;
+        }}
+        action={(row) => row.status !== 'received' ? <button type="button" className="text-sm font-semibold text-orange" onClick={() => receive.mutate(row.id)}>Receive stock</button> : <span>Received</span>} />
     </div>
   );
 }
 
-function RecordTable({ rows, action }: { rows: RecordRow[]; action: (row: RecordRow) => React.ReactNode }) {
+function RecordTable({ rows, action, detail }: { rows: RecordRow[]; action: (row: RecordRow) => React.ReactNode; detail?: (row: RecordRow) => string }) {
   return (
     <DataTable
       columns={['Name', 'Status', { label: 'Amount', align: 'right' }, 'Action']}
@@ -332,8 +491,11 @@ function RecordTable({ rows, action }: { rows: RecordRow[]; action: (row: Record
     >
       {rows.map((row) => (
         <tr key={row.id}>
-          <Td className="font-semibold">{row.title}</Td>
-          <Td className="capitalize text-mute">{row.status}</Td>
+          <Td className="font-semibold">
+            {row.title}
+            {detail ? <div className="text-xs font-normal text-mute">{detail(row)}</div> : null}
+          </Td>
+          <Td className="text-mute">{labelOf(row.status)}</Td>
           <Td align="right"><MoneyText paise={row.amountPaise} /></Td>
           <Td>{action(row)}</Td>
         </tr>
@@ -348,11 +510,12 @@ export function SuppliersPage() {
   const [phone, setPhone] = useState('');
   const [gstin, setGstin] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const suppliers = useQuery({ queryKey: ['suppliers'], queryFn: () => api<{ items: Array<{ id: string; name: string; phone: string; gstin: string; city: string }> }>('/api/v1/ops/suppliers') });
   const create = useMutation({
-    mutationFn: () => api('/api/v1/ops/suppliers', { method: 'POST', body: JSON.stringify({ name, phone: phone || undefined, gstin: gstin || undefined }) }),
-    onSuccess: async () => { setName(''); setPhone(''); setGstin(''); setError(null); await client.invalidateQueries({ queryKey: ['suppliers'] }); },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'Could not save the supplier.'),
+    mutationFn: () => api<{ name: string }>('/api/v1/ops/suppliers', { method: 'POST', body: JSON.stringify({ name, phone: phone || undefined, gstin: gstin || undefined }) }),
+    onSuccess: async (row) => { setName(''); setPhone(''); setGstin(''); setError(null); setNotice(`Supplier ${row.name} added.`); await client.invalidateQueries({ queryKey: ['suppliers'] }); },
+    onError: (err) => { setNotice(null); setError(err instanceof ApiError ? err.message : 'Could not save the supplier.'); },
   });
   const supplierItems = suppliers.data?.items ?? [];
   const withPhone = supplierItems.filter((row) => row.phone).length;
@@ -373,7 +536,9 @@ export function SuppliersPage() {
         <Button type="submit" variant="orange">Add supplier</Button>
       </form>
       {error ? <p className="mb-3 text-sm text-red-700">{error}</p> : null}
+      {notice ? <p className="mb-3 text-sm text-emerald-700" role="status">{notice}</p> : null}
       <RecordLike rows={(suppliers.data?.items ?? []).map((row) => [row.name, row.phone || '—', row.gstin || '—', row.city || '—'])} heads={['Name', 'Phone', 'GSTIN', 'City']} />
+      {suppliers.data?.items.length === 0 ? <p className="surface mt-2 px-4 py-8 text-sm text-mute">No suppliers yet. Add the first one above.</p> : null}
     </div>
   );
 }
@@ -406,21 +571,24 @@ export function SupplierReturnPage() {
   const [stockItemId, setStockItemId] = useState('');
   const [qty, setQty] = useState('1');
   const [reason, setReason] = useState('Damaged on arrival');
+  const [locationId, setLocationId] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const pickedLocation = locationId || locations.data?.items.find((item) => item.receivable)?.id || locations.data?.items[0]?.id || '';
   const rows = useQuery({ queryKey: ['desk', 'supplierReturn'], queryFn: () => api<{ items: RecordRow[] }>('/api/v1/desk/records?kind=supplierReturn') });
   const save = useMutation({
-    mutationFn: () => api('/api/v1/desk/supplier-returns', {
+    mutationFn: () => api<RecordRow>('/api/v1/desk/supplier-returns', {
       method: 'POST',
       body: JSON.stringify({
         supplierId: supplierId || suppliers.data?.items[0]?.id,
-        locationId: locations.data?.items.find((item) => item.receivable)?.id ?? locations.data?.items[0]?.id,
+        locationId: pickedLocation,
         stockItemId: stockItemId || options[0]?.id,
         qty: Number(qty),
         reason,
       }),
     }),
-    onSuccess: async () => { setError(null); await client.invalidateQueries({ queryKey: ['desk', 'supplierReturn'] }); },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'Could not save the supplier return.'),
+    onSuccess: async (row) => { setError(null); setNotice(`Returned ${qty} × ${row.title}.`); await client.invalidateQueries({ queryKey: ['desk', 'supplierReturn'] }); },
+    onError: (err) => { setNotice(null); setError(err instanceof ApiError ? err.message : 'Could not save the supplier return.'); },
   });
   const returnItems = rows.data?.items ?? [];
   const returnKpis = recordKpis(returnItems);
@@ -429,19 +597,23 @@ export function SupplierReturnPage() {
       <PageHeader title="Supplier returns" subtitle="Send stock back to a supplier. The quantity leaves the selected location." tabs={<ModuleTabs set="purchase" />} />
       <KpiGrid>
         <KpiCard tone="rose" icon={<Truck size={18} />} label="Returns" value={String(returnKpis.count)} hint="Sent back" />
-        <KpiCard tone="amber" icon={<CircleDot size={18} />} label="Open" value={String(returnKpis.open)} hint="In progress" />
+        <KpiCard tone="amber" icon={<Banknote size={18} />} label="Value" value={<MoneyText paise={returnKpis.totalPaise} />} hint="At purchase price" />
         <KpiCard tone="navy" icon={<Users size={18} />} label="Suppliers" value={String(suppliers.data?.items.length ?? 0)} hint="Available vendors" />
-        <KpiCard tone="sky" icon={<Package size={18} />} label="SKUs" value={String(options.length)} hint="Returnable items" />
+        <KpiCard tone="sky" icon={<Package size={18} />} label="SKUs" value={String(options.length)} hint="Items on file" />
       </KpiGrid>
-      <form className="mb-4 grid gap-2 surface p-4 md:grid-cols-5" onSubmit={(event) => { event.preventDefault(); save.mutate(); }}>
+      <form className="mb-4 grid gap-2 surface p-4 md:grid-cols-6" onSubmit={(event) => { event.preventDefault(); save.mutate(); }}>
+        <select aria-label="Take stock from" className="rounded-lg border border-line px-3 py-2 text-sm" value={pickedLocation} onChange={(event) => setLocationId(event.target.value)}>
+          {(locations.data?.items ?? []).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select>
         <select className="rounded-lg border border-line px-3 py-2 text-sm" value={supplierId || suppliers.data?.items[0]?.id || ''} onChange={(event) => setSupplierId(event.target.value)}>{(suppliers.data?.items ?? []).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
         <select className="rounded-lg border border-line px-3 py-2 text-sm" value={stockItemId || options[0]?.id || ''} onChange={(event) => setStockItemId(event.target.value)}>{options.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select>
         <input aria-label="Quantity" className="rounded-lg border border-line px-3 py-2 text-sm" placeholder="Qty" value={qty} onChange={(event) => setQty(event.target.value)} />
-        <input className="rounded-lg border border-line px-3 py-2 text-sm" value={reason} onChange={(event) => setReason(event.target.value)} />
-        <Button type="submit" variant="orange">Return stock</Button>
+        <input aria-label="Reason" className="rounded-lg border border-line px-3 py-2 text-sm" value={reason} onChange={(event) => setReason(event.target.value)} />
+        <Button type="submit" variant="orange" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Return stock'}</Button>
       </form>
       {error ? <p className="mb-3 text-sm text-red-700">{error}</p> : null}
-      <RecordTable rows={rows.data?.items ?? []} action={(row) => row.status} />
+      {notice ? <p className="mb-3 text-sm text-emerald-700" role="status">{notice}</p> : null}
+      <RecordTable rows={rows.data?.items ?? []} detail={(row) => `${Number(row.data?.qty ?? 0)} unit(s) · ${String(row.data?.reason ?? '')}${row.createdAt ? ` · ${formatIst(new Date(row.createdAt))}` : ''}`} action={(row) => labelOf(row.status)} />
     </div>
   );
 }
@@ -450,6 +622,7 @@ export function LabelsPage() {
   const products = useQuery({ queryKey: ['products', 'all'], queryFn: () => api<{ items: Array<{ name: string; imageUrl?: string; stockItems: Array<{ id: string; sku: string; sellingPricePaise: number }> }> }>('/api/v1/products?limit=100') });
   const [picked, setPicked] = useState<string[]>([]);
   const [images, setImages] = useState<Record<string, string>>({});
+  const [printMsg, setPrintMsg] = useState<string | null>(null);
   const items = (products.data?.items ?? []).flatMap((product) => product.stockItems.map((item) => ({ ...item, name: product.name, imageUrl: product.imageUrl ?? '' })));
   async function prepare() {
     const next: Record<string, string> = {};
@@ -460,13 +633,14 @@ export function LabelsPage() {
   }
   return (
     <div>
-      <PageHeader title="Label sheets" subtitle="Choose products and print SKU labels together. A price change does not change the code." action={<Button variant="orange" onClick={() => { void prepare().then(() => window.setTimeout(() => window.print(), 50)); }}>Print selected</Button>} tabs={<ModuleTabs set="catalog" />} />
+      <PageHeader title="Label sheets" subtitle="Choose products and print SKU labels together. A price change does not change the code." action={<Button variant="orange" onClick={() => { if (picked.length === 0) { setPrintMsg('Tick at least one item to print its label.'); return; } setPrintMsg(null); void prepare().then(() => window.setTimeout(() => window.print(), 50)); }}>Print selected</Button>} tabs={<ModuleTabs set="catalog" />} />
       <KpiGrid>
         <KpiCard tone="navy" icon={<Tags size={18} />} label="SKUs" value={String(items.length)} hint="Label candidates" />
         <KpiCard tone="orange" icon={<Printer size={18} />} label="Selected" value={String(picked.length)} hint="Ready to print" />
         <KpiCard tone="emerald" icon={<CheckCircle2 size={18} />} label="Prepared" value={String(Object.keys(images).length)} hint="QR generated" />
         <KpiCard tone="sky" icon={<Layers size={18} />} label="Remaining" value={String(Math.max(items.length - picked.length, 0))} hint="Not selected" />
       </KpiGrid>
+      {printMsg ? <p className="mb-3 text-sm text-red-700" role="alert">{printMsg}</p> : null}
       <div className="mb-4 grid gap-2 md:grid-cols-2">
         {items.map((item) => (
           <label key={item.id} className="flex items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-sm">
@@ -501,11 +675,41 @@ export function CrmPage() {
     queryFn: () => api<{ name: string; phone: string; email: string; gstin: string; walletPaise: number; duePaise: number; invoices: Array<{ id: string; number: string; totalPaise: number; balancePaise: number }> }>(`/api/v1/desk/customers/${openId}`),
   });
   const client = useQueryClient();
+  const desk = useDesk();
   const [wallet, setWallet] = useState('');
+  const [walletMethod, setWalletMethod] = useState('cash');
+  const [walletReason, setWalletReason] = useState('');
+  const [walletMsg, setWalletMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const addWallet = useMutation({
-    mutationFn: () => api('/api/v1/desk/records', { method: 'POST', body: JSON.stringify({ kind: 'wallet', title: profile.data?.name ?? 'Wallet', amountPaise: rupees(wallet), refId: openId }) }),
-    onSuccess: async () => { setWallet(''); await client.invalidateQueries({ queryKey: ['customer-profile', openId] }); },
+    mutationFn: (amountPaise: number) => api('/api/v1/desk/records', { method: 'POST', body: JSON.stringify({ kind: 'wallet', title: profile.data?.name ?? 'Wallet', amountPaise, refId: openId, branchId: desk.activeBranchId || desk.branchId || undefined, data: { method: walletMethod, reason: walletReason } }) }),
+    onSuccess: async (_data, amountPaise) => {
+      setWallet('');
+      setWalletReason('');
+      setWalletMsg({ ok: true, text: `Added ₹${(amountPaise / 100).toFixed(2)} to the wallet.` });
+      await client.invalidateQueries({ queryKey: ['customer-profile', openId] });
+    },
+    onError: (err) => setWalletMsg({ ok: false, text: err instanceof ApiError ? err.message : 'Could not add wallet credit.' }),
   });
+  const [editing, setEditing] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const saveCustomer = useMutation({
+    mutationFn: () => api(`/api/v1/desk/customers/${openId}`, { method: 'PATCH', body: JSON.stringify({ name: editName.trim(), email: editEmail.trim() }) }),
+    onSuccess: async () => {
+      setEditing(false);
+      setWalletMsg({ ok: true, text: 'Customer saved.' });
+      await client.invalidateQueries({ queryKey: ['customer-profile', openId] });
+      await client.invalidateQueries({ queryKey: ['customers'] });
+    },
+    onError: (err) => setWalletMsg({ ok: false, text: err instanceof ApiError ? err.message : 'Could not save the customer.' }),
+  });
+  const submitWallet = () => {
+    const amountPaise = parseInrToPaise(wallet);
+    if (amountPaise == null || amountPaise < 1) { setWalletMsg({ ok: false, text: 'Enter a wallet amount in rupees, for example 500 or 499.50.' }); return; }
+    if (walletReason.trim().length < 3) { setWalletMsg({ ok: false, text: 'Say why this wallet credit is being added.' }); return; }
+    if (!window.confirm(`Add ₹${(amountPaise / 100).toFixed(2)} wallet credit for ${profile.data?.name ?? 'this customer'}, paid by ${walletMethod.toUpperCase()}?`)) return;
+    addWallet.mutate(amountPaise);
+  };
   const dueItems = dues.data?.items ?? [];
   const duePaise = dueItems.reduce((sum, row) => sum + row.balancePaise, 0);
   const customerCount = customers.data?.items.length ?? 0;
@@ -529,25 +733,52 @@ export function CrmPage() {
         <section className="surface p-4">
           <p className="font-semibold">Profiles</p>
           {(customers.data?.items ?? []).map((row) => (
-            <button key={row.id} type="button" className="block w-full border-t border-line py-2 text-left text-sm" onClick={() => setOpenId(row.id)}>{row.name} · {row.phone}</button>
+            <button key={row.id} type="button" className="block w-full border-t border-line py-2 text-left text-sm" onClick={() => { setOpenId(row.id); setEditing(false); setWalletMsg(null); }}>{row.name} · {row.phone}</button>
           ))}
         </section>
       </div>
       {profile.data ? (
         <section className="mt-4 surface p-4">
-          <p className="text-lg font-semibold">{profile.data.name}</p>
-          <p className="text-sm text-ink/55">{profile.data.phone} · {profile.data.email || 'No email'} · {profile.data.gstin || 'No GSTIN'}</p>
-          <p className="mt-2 text-sm">Wallet <MoneyText paise={profile.data.walletPaise} /> · Due <MoneyText paise={profile.data.duePaise} /></p>
-          <div className="mt-2 flex gap-2">
-            <input className="rounded-lg border border-line px-3 py-2 text-sm" placeholder="Add wallet ₹" value={wallet} onChange={(event) => setWallet(event.target.value)} />
-            <Button variant="orange" onClick={() => addWallet.mutate()}>Add credit</Button>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-lg font-semibold">{profile.data.name}</p>
+            <Button variant="ghost" onClick={() => { setEditing((open) => !open); setEditName(profile.data?.name ?? ''); setEditEmail(profile.data?.email ?? ''); setWalletMsg(null); }}>{editing ? 'Cancel edit' : 'Edit customer'}</Button>
           </div>
+          <p className="text-sm text-ink/55">{profile.data.phone} · {profile.data.email || 'No email'} · {profile.data.gstin || 'No GSTIN'}</p>
+          {editing ? (
+            <form
+              className="mt-2 flex flex-wrap gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (editName.trim().length < 1) { setWalletMsg({ ok: false, text: 'Customer name cannot be blank.' }); return; }
+                saveCustomer.mutate();
+              }}
+            >
+              <input className="rounded-lg border border-line px-3 py-2 text-sm" aria-label="Customer name" placeholder="Name" value={editName} onChange={(event) => setEditName(event.target.value)} />
+              <input className="rounded-lg border border-line px-3 py-2 text-sm" aria-label="Customer email" placeholder="Email" value={editEmail} onChange={(event) => setEditEmail(event.target.value)} />
+              <Button type="submit" variant="orange" disabled={saveCustomer.isPending}>Save customer</Button>
+            </form>
+          ) : null}
+          <p className="mt-2 text-sm">Wallet <MoneyText paise={profile.data.walletPaise} /> · Due <MoneyText paise={profile.data.duePaise} /></p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <input className="rounded-lg border border-line px-3 py-2 text-sm" placeholder="Add wallet ₹" aria-label="Wallet amount in rupees" inputMode="decimal" value={wallet} onChange={(event) => setWallet(event.target.value)} />
+            <select className="rounded-lg border border-line px-3 py-2 text-sm" aria-label="Paid by" value={walletMethod} onChange={(event) => setWalletMethod(event.target.value)}>
+              <option value="cash">Cash</option>
+              <option value="upi">UPI</option>
+              <option value="card">Card</option>
+              <option value="bank">Bank</option>
+            </select>
+            <input className="min-w-48 flex-1 rounded-lg border border-line px-3 py-2 text-sm" placeholder="Reason, e.g. advance for order" aria-label="Wallet reason" value={walletReason} onChange={(event) => setWalletReason(event.target.value)} />
+            <Button variant="orange" disabled={addWallet.isPending} onClick={submitWallet}>Add credit</Button>
+          </div>
+          {walletMsg ? <p className={`mt-2 text-sm ${walletMsg.ok ? 'text-emerald-700' : 'text-red-700'}`} role="status">{walletMsg.text}</p> : null}
+          <p className="mt-4 font-semibold">Purchase history for {profile.data.name}</p>
           {profile.data.invoices.map((row) => <p key={row.id} className="flex justify-between border-t border-line py-2 text-sm"><Link to={`/invoices/${row.id}`}>{row.number}</Link><MoneyText paise={row.totalPaise} /></p>)}
+          {profile.data.invoices.length === 0 ? <p className="py-2 text-sm text-ink/45">No bills yet.</p> : null}
         </section>
       ) : null}
-      <div className="mt-6 grid gap-4">
-        <RecordsPage kind="customerGroup" title="Customer groups" subtitle="Group buyers and keep a discount note against the group." amountLabel="Discount %" />
-        <RecordsPage kind="ticket" title="Support tickets" subtitle="Record a complaint and mark it done when it is closed." />
+      <div className="mt-6 grid gap-4 lg:grid-cols-2">
+        <CompactRecords kind="customerGroup" title="Customer groups" hint="Group buyers and keep a discount note against the group." amountLabel="Discount %" namePlaceholder="Group name" />
+        <CompactRecords kind="ticket" title="Support tickets" hint="Record a complaint and mark it done when it is closed." namePlaceholder="Customer or issue" />
       </div>
     </div>
   );
@@ -654,7 +885,7 @@ function CompactRecords({
         <div key={row.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-line py-2.5 text-sm">
           <div>
             <p className="font-semibold">{row.title}</p>
-            <p className="text-xs text-mute capitalize">{row.status}{row.data?.note ? ` · ${String(row.data.note)}` : ''}</p>
+            <p className="text-xs text-mute">{labelOf(row.status)}{row.data?.note ? ` · ${String(row.data.note)}` : ''}</p>
           </div>
           <div className="flex items-center gap-3">
             {showAmount ? <MoneyText paise={row.amountPaise} /> : null}
@@ -678,7 +909,15 @@ export function BooksDeskPage() {
   const [params, setParams] = useSearchParams();
   const fallback: BooksTab = location.pathname.includes('/accounts') ? 'money' : 'overview';
   const tab = (BOOKS_TABS.some((item) => item.id === params.get('tab')) ? params.get('tab') : fallback) as BooksTab;
-  const books = useQuery({ queryKey: ['desk-books'], queryFn: () => api<{ accounts: Array<{ code: string; name: string; type: string; debitPaise: number; creditPaise: number; balancePaise: number }>; trialDebitPaise: number; trialCreditPaise: number; incomePaise: number; expensePaise: number; profitPaise: number; assetsPaise: number; liabilitiesPaise: number }>('/api/v1/desk/books') });
+  const desk = useDesk();
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const period = new URLSearchParams();
+  if (desk.branchId) period.set('branchId', desk.branchId);
+  if (from) period.set('from', from);
+  if (to) period.set('to', to);
+  const periodQuery = period.toString();
+  const books = useQuery({ queryKey: ['desk-books', periodQuery], queryFn: () => api<{ accounts: Array<{ code: string; name: string; type: string; debitPaise: number; creditPaise: number; balancePaise: number }>; trialDebitPaise: number; trialCreditPaise: number; incomePaise: number; expensePaise: number; profitPaise: number; assetsPaise: number; liabilitiesPaise: number }>(`/api/v1/desk/books${periodQuery ? `?${periodQuery}` : ''}`) });
   const journals = useQuery({
     queryKey: ['journals'],
     queryFn: () => api<{ items: Array<{ id: string; number: string; sourceType: string; debitPaise: number; date: string }> }>('/api/v1/ops/journals'),
@@ -715,6 +954,10 @@ export function BooksDeskPage() {
         <KpiCard tone="orange" icon={<Wallet size={18} />} label="Profit" value={data ? <MoneyText paise={data.profitPaise} /> : '—'} hint="Income − expense" />
         <KpiCard tone="navy" icon={<Layers size={18} />} label="Assets" value={data ? <MoneyText paise={data.assetsPaise} /> : '—'} hint={`${journals.data?.items.length ?? 0} journals`} />
       </KpiGrid>
+      <div className="mb-4 flex flex-wrap gap-2">
+        <input aria-label="From" className="rounded-lg border border-line px-3 py-2 text-sm" type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
+        <input aria-label="To" className="rounded-lg border border-line px-3 py-2 text-sm" type="date" value={to} onChange={(event) => setTo(event.target.value)} />
+      </div>
       <nav aria-label="Books views" className="no-scrollbar mb-4 flex max-w-full gap-1 overflow-x-auto rounded-2xl border border-line bg-white p-1.5 shadow-sm">
         {BOOKS_TABS.map((item) => (
           <button
@@ -738,7 +981,7 @@ export function BooksDeskPage() {
               <thead className="bg-[#f8fafc] text-[11px] uppercase text-ink/45"><tr><th className="px-4 py-3">Journal</th><th className="px-3 py-3">Source</th><th className="px-4 py-3 text-right">Amount</th></tr></thead>
               <tbody>
                 {(journals.data?.items ?? []).slice(0, 30).map((row) => (
-                  <tr key={row.id} className="border-t border-line"><td className="px-4 py-3 font-semibold">{row.number}</td><td className="px-3 py-3">{row.sourceType}</td><td className="px-4 py-3 text-right"><MoneyText paise={row.debitPaise} /></td></tr>
+                  <tr key={row.id} className="border-t border-line"><td className="px-4 py-3 font-semibold">{row.number}</td><td className="px-3 py-3">{labelOf(row.sourceType)}</td><td className="px-4 py-3 text-right"><MoneyText paise={row.debitPaise} /></td></tr>
                 ))}
               </tbody>
             </table>
@@ -750,7 +993,7 @@ export function BooksDeskPage() {
               <thead className="bg-[#f8fafc] text-[11px] uppercase text-ink/45"><tr><th className="px-4 py-3">Account</th><th>Type</th><th className="text-right">Debit</th><th className="px-4 text-right">Credit</th></tr></thead>
               <tbody>
                 {(data?.accounts ?? []).map((row) => (
-                  <tr key={row.code} className="border-t border-line"><td className="px-4 py-2 font-semibold">{row.name}</td><td>{row.type}</td><td className="text-right"><MoneyText paise={row.debitPaise} /></td><td className="px-4 text-right"><MoneyText paise={row.creditPaise} /></td></tr>
+                  <tr key={row.code} className="border-t border-line"><td className="px-4 py-2 font-semibold">{row.name}</td><td>{labelOf(row.type)}</td><td className="text-right"><MoneyText paise={row.debitPaise} /></td><td className="px-4 text-right"><MoneyText paise={row.creditPaise} /></td></tr>
                 ))}
               </tbody>
             </table>
@@ -795,8 +1038,17 @@ export function BooksDeskPage() {
 }
 
 export function ReportsDeskPage() {
-  const report = useQuery({ queryKey: ['desk-reports'], queryFn: () => api<{ productSales: Array<{ sku: string; name: string; qty: number; amountPaise: number }>; topCustomers: Array<{ name: string; amountPaise: number }>; tax: { taxablePaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number }; creditNotes: Array<{ id: string; number: string; invoiceNumber: string; totalPaise: number }>; salesPaise: number; invoiceCount: number }>('/api/v1/desk/reports') });
-  const data = report.data;
+  const desk = useDesk();
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const period = new URLSearchParams();
+  if (desk.branchId) period.set('branchId', desk.branchId);
+  if (from) period.set('from', from);
+  if (to) period.set('to', to);
+  const periodQuery = period.toString();
+  const rangeError = from && to && from > to ? 'The from date must be on or before the to date.' : null;
+  const report = useQuery({ queryKey: ['desk-reports', periodQuery], enabled: !rangeError, queryFn: () => api<{ productSales: Array<{ sku: string; name: string; qty: number; amountPaise: number }>; topCustomers: Array<{ name: string; amountPaise: number }>; tax: { taxablePaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number }; creditNotes: Array<{ id: string; number: string; invoiceNumber: string; totalPaise: number }>; salesPaise: number; invoiceCount: number }>(`/api/v1/desk/reports${periodQuery ? `?${periodQuery}` : ''}`) });
+  const data = rangeError ? undefined : report.data;
   const [tab, setTab] = useState<'products' | 'customers' | 'returns' | 'tax'>('products');
   const [find, setFind] = useState('');
   function download(kind: string) {
@@ -831,6 +1083,11 @@ export function ReportsDeskPage() {
         <KpiCard tone="emerald" icon={<FileText size={18} />} label="CGST" value={data ? <MoneyText paise={data.tax.cgstPaise} /> : '—'} hint="Central tax" />
         <KpiCard tone="navy" icon={<Layers size={18} />} label="SGST + IGST" value={data ? <MoneyText paise={data.tax.sgstPaise + data.tax.igstPaise} /> : '—'} hint="State / interstate" />
       </KpiGrid>
+      <div className="mb-4 flex flex-wrap gap-2">
+        <input aria-label="From" className="rounded-lg border border-line px-3 py-2 text-sm" type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
+        <input aria-label="To" className="rounded-lg border border-line px-3 py-2 text-sm" type="date" value={to} onChange={(event) => setTo(event.target.value)} />
+      </div>
+      {rangeError || report.error ? <p className="mb-3 text-sm text-red-700" role="alert">{rangeError ?? (report.error instanceof ApiError ? report.error.message : 'Could not load statements.')}</p> : null}
       <nav aria-label="Statement views" className="no-scrollbar mb-4 flex max-w-full gap-1 overflow-x-auto rounded-2xl border border-line bg-white p-1.5 shadow-sm">
         {([
           { id: 'products', label: 'Product sales' },
@@ -1476,52 +1733,298 @@ export function OfficePage() {
   );
 }
 
+interface CompanyProfile {
+  id: string;
+  name: string;
+  legalName: string;
+  pan: string;
+  logoUrl: string;
+  settings: {
+    phone: string;
+    email: string;
+    invoicePrefix: string;
+    paymentTerms: string;
+    invoiceNotes: string;
+    bankDetails: string;
+    termsAndConditions: string;
+    printStyle: 'standard' | 'compact';
+    allowAssignSalesperson: boolean;
+    defaultShippingPaise: number;
+  };
+}
+
+type SettingsTab = 'company' | 'billing' | 'invoice' | 'lists';
+
 export function SettingsPage() {
+  const [tab, setTab] = useState<SettingsTab>('company');
   const [csv, setCsv] = useState('name,sku,hsn,gst,mrp,price');
   const [message, setMessage] = useState<string | null>(null);
   const client = useQueryClient();
-  const company = useQuery({ queryKey: ['company'], queryFn: () => api<{ logoUrl: string }>('/api/v1/company') });
-  const [logoError, setLogoError] = useState<string | null>(null);
-  async function saveLogo(logoUrl: string) {
-    setLogoError(null);
+  const company = useQuery({ queryKey: ['company'], queryFn: () => api<CompanyProfile>('/api/v1/company') });
+  const data = company.data;
+  const { user } = useAuth();
+  const canEdit = can(user, 'organization.branch.manage');
+
+  const [name, setName] = useState('');
+  const [legalName, setLegalName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [invoicePrefix, setInvoicePrefix] = useState('');
+  const [paymentTerms, setPaymentTerms] = useState('');
+  const [invoiceNotes, setInvoiceNotes] = useState('');
+  const [bankDetails, setBankDetails] = useState('');
+  const [termsAndConditions, setTermsAndConditions] = useState('');
+  const [printStyle, setPrintStyle] = useState<'standard' | 'compact'>('standard');
+  const [allowAssignSalesperson, setAllowAssignSalesperson] = useState(true);
+  const [defaultShipping, setDefaultShipping] = useState('');
+  const [hydrated, setHydrated] = useState(false);
+  const [saveState, setSaveState] = useState<{ ok: boolean; text: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  if (data && !hydrated) {
+    setName(data.name);
+    setLegalName(data.legalName);
+    setPhone(data.settings.phone);
+    setEmail(data.settings.email);
+    setInvoicePrefix(data.settings.invoicePrefix);
+    setPaymentTerms(data.settings.paymentTerms);
+    setInvoiceNotes(data.settings.invoiceNotes);
+    setBankDetails(data.settings.bankDetails);
+    setTermsAndConditions(data.settings.termsAndConditions);
+    setPrintStyle(data.settings.printStyle);
+    setAllowAssignSalesperson(data.settings.allowAssignSalesperson);
+    setDefaultShipping(data.settings.defaultShippingPaise ? String(data.settings.defaultShippingPaise / 100) : '');
+    setHydrated(true);
+  }
+
+  async function patchCompany(payload: Record<string, unknown>, okText: string) {
+    setSaving(true);
+    setSaveState(null);
     try {
-      await api('/api/v1/company', { method: 'PATCH', body: JSON.stringify({ logoUrl }) });
+      await api('/api/v1/company', { method: 'PATCH', body: JSON.stringify(payload) });
       await client.invalidateQueries({ queryKey: ['company'] });
+      setSaveState({ ok: true, text: okText });
     } catch (err) {
-      setLogoError(err instanceof ApiError ? err.message : 'The logo was not saved.');
+      setSaveState({ ok: false, text: err instanceof ApiError ? err.message : 'Settings were not saved.' });
+    } finally {
+      setSaving(false);
     }
   }
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
+      <PageHeader title="Settings" subtitle="Company profile, POS billing behavior, and invoice layout — wired live into billing and print." />
       <KpiGrid>
-        <KpiCard tone="navy" icon={<Layers size={18} />} label="Logo" value={company.data?.logoUrl ? 'On' : 'Off'} hint="Sidebar brand mark" />
-        <KpiCard tone="orange" icon={<Printer size={18} />} label="Registers" value="—" hint="Shift list below" />
-        <KpiCard tone="sky" icon={<FileText size={18} />} label="Import row" value={String(csv.trim().split('\n').filter(Boolean).length)} hint="CSV lines ready" />
-        <KpiCard tone="emerald" icon={<CheckCircle2 size={18} />} label="Status" value={message ? 'Note' : 'Ready'} hint={message ?? 'No import message'} />
+        <KpiCard tone="navy" icon={<Layers size={18} />} label="Logo" value={data?.logoUrl ? 'On' : 'Off'} hint="Sidebar & invoice" />
+        <KpiCard tone="orange" icon={<FileText size={18} />} label="Invoice prefix" value={data?.settings.invoicePrefix || 'Branch code'} hint="2–4 char GST series" />
+        <KpiCard tone="sky" icon={<Printer size={18} />} label="Print style" value={data?.settings.printStyle === 'compact' ? 'Compact' : 'Standard'} hint="A4 invoice sheet" />
+        <KpiCard tone="emerald" icon={<CheckCircle2 size={18} />} label="Salesperson" value={data?.settings.allowAssignSalesperson === false ? 'Hidden' : 'Shown'} hint="POS counter field" />
       </KpiGrid>
-      <section className="surface p-4">
-        <PageHeader title="Company logo" subtitle="This picture appears in the sidebar. Choose one from Images, or upload a new one." />
-        <ImagePicker value={company.data?.logoUrl ?? ''} onChange={(logoUrl) => void saveLogo(logoUrl)} label="Logo" />
-        {logoError ? <p className="mt-2 text-sm text-red-700">{logoError}</p> : null}
-      </section>
-      <RecordsPage kind="setting" title="Company settings" subtitle="Save prefixes, billing terms, tax notes, and print preferences by name." />
-      <RecordsPage kind="printer" title="Printers" subtitle="Name the receipt and label printers used at each counter." />
-      <RecordsPage kind="unit" title="Measurement units" subtitle="Save units such as pcs, pack, or metre." />
-      <RecordsPage kind="priceList" title="Price lists" subtitle="Name a dealer or wholesale list and its note." />
-      <RecordsPage kind="customField" title="Custom fields" subtitle="Name extra fields used on products or customers." />
-      <RecordsPage kind="subscription" title="Subscriptions" subtitle="Record a repeating customer charge and its renewal note." />
-      <RecordsPage kind="shift" title="Registers" subtitle="Open a register with the opening cash. Close it when the shift ends." amountLabel="Opening cash ₹" />
-      <section className="surface p-4">
-        <PageHeader title="Import and backup" subtitle="Import products from CSV, or download a backup of desk records." />
-        <textarea className="h-32 w-full rounded-lg border border-line p-3 font-mono text-xs" value={csv} onChange={(event) => setCsv(event.target.value)} />
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button variant="orange" onClick={() => { void api<{ created: number }>('/api/v1/desk/import/products', { method: 'POST', body: JSON.stringify({ csv }) }).then((body) => { setMessage(`Imported ${body.created} products.`); void client.invalidateQueries({ queryKey: ['products'] }); }).catch((err: unknown) => setMessage(err instanceof ApiError ? err.message : 'Import failed.')); }}>Import products</Button>
-          <Button onClick={() => { void api('/api/v1/desk/backup').then((body) => { const blob = new Blob([JSON.stringify(body, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = 'dsm-backup.json'; link.click(); URL.revokeObjectURL(url); }).catch((err: unknown) => setMessage(err instanceof ApiError ? err.message : 'Backup failed.')); }}>Download backup</Button>
-          <Button onClick={() => { void api<{ items: unknown[] }>('/api/v1/desk/website').then((body) => setMessage(`Website snapshot ready with ${body.items.length} products.`)).catch((err: unknown) => setMessage(err instanceof ApiError ? err.message : 'Snapshot failed.')); }}>Website snapshot</Button>
+
+      <div className="flex flex-wrap gap-2">
+        {(
+          [
+            ['company', 'Company'],
+            ['billing', 'Billing & POS'],
+            ['invoice', 'Invoice footer'],
+            ['lists', 'Lists & tools'],
+          ] as const
+        ).map(([id, label]) => (
+          <FilterChip key={id} active={tab === id} onClick={() => { setTab(id); setSaveState(null); }}>
+            {label}
+          </FilterChip>
+        ))}
+      </div>
+
+      {saveState ? (
+        <p className={`text-sm font-medium ${saveState.ok ? 'text-emerald-700' : 'text-red-700'}`}>{saveState.text}</p>
+      ) : null}
+      {!canEdit && tab !== 'lists' ? (
+        <p className="text-sm text-ink/60">Only an owner or company admin can change these settings.</p>
+      ) : null}
+
+      <fieldset disabled={!canEdit} className="min-w-0">
+      {tab === 'company' ? (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <section className="surface space-y-3 p-5">
+            <h2 className="text-base font-semibold">Company profile</h2>
+            <label className="block text-sm">
+              <span className="text-ink/70">Display name</span>
+              <input className="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm" value={name} onChange={(e) => setName(e.target.value)} />
+            </label>
+            <label className="block text-sm">
+              <span className="text-ink/70">Legal name (shown on invoices)</span>
+              <input className="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm" value={legalName} onChange={(e) => setLegalName(e.target.value)} />
+            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block text-sm">
+                <span className="text-ink/70">Fallback phone</span>
+                <input className="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="9752438811" />
+              </label>
+              <label className="block text-sm">
+                <span className="text-ink/70">Company email</span>
+                <input className="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="billing@company.com" />
+              </label>
+            </div>
+            <Button
+              variant="orange"
+              disabled={saving}
+              onClick={() => void patchCompany({ name, legalName, settings: { phone, email } }, 'Company profile saved.')}
+            >
+              {saving ? 'Saving…' : 'Save company'}
+            </Button>
+          </section>
+          <section className="surface p-5">
+            <h2 className="text-base font-semibold">Company logo</h2>
+            <p className="mt-1 text-sm text-ink/55">Used in the sidebar and at the top-left of printed invoices.</p>
+            <div className="mt-3">
+              <ImagePicker value={data?.logoUrl ?? ''} onChange={(logoUrl) => void patchCompany({ logoUrl }, 'Logo updated.')} label="Logo" />
+            </div>
+          </section>
         </div>
-        {message ? <p className="mt-2 text-sm">{message}</p> : null}
-      </section>
-      <Notices />
+      ) : null}
+
+      {tab === 'billing' ? (
+        <section className="surface max-w-2xl space-y-4 p-5">
+          <h2 className="text-base font-semibold">Billing &amp; POS behavior</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-sm">
+              <span className="text-ink/70">Invoice prefix (2–4 chars, blank = branch code)</span>
+              <input
+                className="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm uppercase"
+                value={invoicePrefix}
+                maxLength={4}
+                onChange={(e) => setInvoicePrefix(e.target.value.toUpperCase())}
+                placeholder="e.g. SRN or DSM"
+              />
+            </label>
+            <label className="block text-sm">
+              <span className="text-ink/70">Default payment terms</span>
+              <input
+                className="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm"
+                value={paymentTerms}
+                onChange={(e) => setPaymentTerms(e.target.value)}
+                placeholder="Payment On Receipt"
+              />
+            </label>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-sm">
+              <span className="text-ink/70">Default shipping (₹)</span>
+              <input
+                className="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm"
+                value={defaultShipping}
+                onChange={(e) => setDefaultShipping(e.target.value)}
+                placeholder="0"
+              />
+            </label>
+            <label className="block text-sm">
+              <span className="text-ink/70">Invoice print style</span>
+              <select
+                className="mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm"
+                value={printStyle}
+                onChange={(e) => setPrintStyle(e.target.value as 'standard' | 'compact')}
+              >
+                <option value="standard">Standard A4</option>
+                <option value="compact">Compact</option>
+              </select>
+            </label>
+          </div>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={allowAssignSalesperson} onChange={(e) => setAllowAssignSalesperson(e.target.checked)} />
+            <span>Allow assigning salesperson on POS bills</span>
+          </label>
+          <Button
+            variant="orange"
+            disabled={saving}
+            onClick={() =>
+              void patchCompany(
+                {
+                  settings: {
+                    invoicePrefix,
+                    paymentTerms,
+                    printStyle,
+                    allowAssignSalesperson,
+                    defaultShippingPaise: Math.max(0, rupees(defaultShipping)),
+                  },
+                },
+                'Billing & POS settings saved.',
+              )
+            }
+          >
+            {saving ? 'Saving…' : 'Save billing settings'}
+          </Button>
+        </section>
+      ) : null}
+
+      {tab === 'invoice' ? (
+        <section className="surface max-w-3xl space-y-4 p-5">
+          <h2 className="text-base font-semibold">Invoice footer &amp; terms</h2>
+          <p className="text-sm text-ink/55">Printed at the bottom of every POS invoice.</p>
+          <label className="block text-sm">
+            <span className="text-ink/70">Notes</span>
+            <textarea
+              className="mt-1 h-20 w-full rounded-lg border border-line p-3 text-sm"
+              value={invoiceNotes}
+              onChange={(e) => setInvoiceNotes(e.target.value)}
+              placeholder="Looking forward for your business."
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="text-ink/70">Bank details</span>
+            <textarea
+              className="mt-1 h-28 w-full rounded-lg border border-line p-3 font-mono text-xs"
+              value={bankDetails}
+              onChange={(e) => setBankDetails(e.target.value)}
+              placeholder={'Axis Bank\nA/c No: ...\nIFSC: ...\nBranch: ...'}
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="text-ink/70">Terms &amp; conditions</span>
+            <textarea
+              className="mt-1 h-40 w-full rounded-lg border border-line p-3 text-sm"
+              value={termsAndConditions}
+              onChange={(e) => setTermsAndConditions(e.target.value)}
+              placeholder={'1. Payment Terms: ...\n2. Dispatch: ...'}
+            />
+          </label>
+          <Button
+            variant="orange"
+            disabled={saving}
+            onClick={() =>
+              void patchCompany(
+                { settings: { invoiceNotes, bankDetails, termsAndConditions } },
+                'Invoice footer saved.',
+              )
+            }
+          >
+            {saving ? 'Saving…' : 'Save invoice footer'}
+          </Button>
+        </section>
+      ) : null}
+      </fieldset>
+
+      {tab === 'lists' ? (
+        <div className="space-y-8">
+          <RecordsPage kind="printer" title="Printers" subtitle="Name the receipt and label printers used at each counter." />
+          <RecordsPage kind="unit" title="Measurement units" subtitle="Save units such as pcs, pack, or metre." />
+          <RecordsPage kind="priceList" title="Price lists" subtitle="Name a dealer or wholesale list and its note." />
+          <RecordsPage kind="customField" title="Custom fields" subtitle="Name extra fields used on products or customers." />
+          <RecordsPage kind="subscription" title="Subscriptions" subtitle="Record a repeating customer charge and its renewal note." />
+          <RecordsPage kind="shift" title="Registers" subtitle="Open a register with the opening cash. Close it when the shift ends." amountLabel="Opening cash ₹" />
+          <section className="surface p-4">
+            <PageHeader title="Import and backup" subtitle="Import products from CSV, or download a backup of desk records." />
+            <textarea className="h-32 w-full rounded-lg border border-line p-3 font-mono text-xs" value={csv} onChange={(event) => setCsv(event.target.value)} />
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button variant="orange" onClick={() => { void api<{ created: number }>('/api/v1/desk/import/products', { method: 'POST', body: JSON.stringify({ csv }) }).then((body) => { setMessage(`Imported ${body.created} products.`); void client.invalidateQueries({ queryKey: ['products'] }); }).catch((err: unknown) => setMessage(err instanceof ApiError ? err.message : 'Import failed.')); }}>Import products</Button>
+              <Button onClick={() => { void api('/api/v1/desk/backup').then((body) => { const blob = new Blob([JSON.stringify(body, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = 'dsm-backup.json'; link.click(); URL.revokeObjectURL(url); }).catch((err: unknown) => setMessage(err instanceof ApiError ? err.message : 'Backup failed.')); }}>Download backup</Button>
+              <Button onClick={() => { void api<{ items: unknown[] }>('/api/v1/desk/website').then((body) => setMessage(`Website snapshot ready with ${body.items.length} products.`)).catch((err: unknown) => setMessage(err instanceof ApiError ? err.message : 'Snapshot failed.')); }}>Website snapshot</Button>
+            </div>
+            {message ? <p className="mt-2 text-sm">{message}</p> : null}
+          </section>
+          <Notices />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -1532,7 +2035,7 @@ function Notices() {
     <section className="surface p-4">
       <p className="font-semibold">Queued email and SMS</p>
       <p className="text-sm text-ink/55">Messages stay queued until a mail or SMS provider is connected.</p>
-      {(rows.data?.items ?? []).map((row) => <p key={row.id} className="border-t border-line py-2 text-sm">{row.title} · {String(row.data.channel ?? '')} · {String(row.data.to ?? '')} · {row.status}</p>)}
+      {(rows.data?.items ?? []).map((row) => <p key={row.id} className="border-t border-line py-2 text-sm">{row.title} · {String(row.data.channel ?? '')} · {String(row.data.to ?? '')} · {labelOf(row.status)}</p>)}
     </section>
   );
 }

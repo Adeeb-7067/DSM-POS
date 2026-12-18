@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { app } from '../src/app';
+import { AuditLog } from '../src/core/audit';
 import { seedDb, tokenFor } from './helpers';
 import { withTxn } from '../src/core/txn';
 import { post, reconcile } from '../src/modules/inventory/service';
@@ -144,6 +145,45 @@ describe('catalog, stock and billing', () => {
   it('rejects a ledger edit', async () => {
     await seedDb();
     await expect(mongoose.model('InventoryTransaction').updateOne({}, { $set: { qtyChange: 0 } })).rejects.toThrow(/cannot be edited/i);
+  });
+
+  it('numbers bills with the company prefix and prints the invoice settings', async () => {
+    const seeded = await seedDb();
+    const owner = { Authorization: `Bearer ${await tokenFor('owner@dsm.test', 'Owner@123')}` };
+    const cashier = { Authorization: `Bearer ${await tokenFor('bpl.cashier@dsm.test', 'Cashier@123')}` };
+    const blocked = await request(app).patch('/api/v1/company').set(cashier).send({ settings: { bankDetails: 'Fake bank' } });
+    expect(blocked.status).toBe(403);
+    const bad = await request(app).patch('/api/v1/company').set(owner).send({ settings: { invoicePrefix: 'TOOLONG' } });
+    expect(bad.status).toBe(400);
+    const saved = await request(app)
+      .patch('/api/v1/company')
+      .set(owner)
+      .send({ settings: { invoicePrefix: 'srn', bankDetails: 'HDFC 0001', paymentTerms: 'Net 7', allowAssignSalesperson: false } });
+    expect(saved.status).toBe(200);
+    expect(saved.body.settings.invoicePrefix).toBe('SRN');
+    expect(saved.body.settings.invoiceNotes).toBe('Looking forward for your business.');
+    const products = await request(app).get('/api/v1/products').query({ q: 'DHT22' }).set(cashier);
+    const item = products.body.items[0].stockItems[0];
+    const preview = await request(app)
+      .post('/api/v1/identifiers/resolve')
+      .set(cashier)
+      .send({ code: item.qr, locationId: seeded.branches.BPL.locations.FLOOR });
+    const bill = await request(app)
+      .post('/api/v1/pos/bills')
+      .set(cashier)
+      .set('Idempotency-Key', 'prefix-bill-0001')
+      .send({
+        locationId: seeded.branches.BPL.locations.FLOOR,
+        lines: [{ stockItemId: item.id, qty: 1 }],
+        payments: [{ method: 'cash', amountPaise: preview.body.lineTotalPaise }],
+        salesperson: 'Someone Else',
+      });
+    expect(bill.status).toBe(201);
+    expect(bill.body.number).toMatch(/^SRN\//);
+    const stored = await mongoose.model('Invoice').findOne({ number: bill.body.number }).lean<{ salesperson: string }>();
+    expect(stored?.salesperson).not.toBe('Someone Else');
+    expect(bill.body.invoiceMeta.bankDetails).toBe('HDFC 0001');
+    expect(bill.body.invoiceMeta.paymentTerms).toBe('Net 7');
   });
 
   it('completes one bill for a repeated idempotency key and posts a balanced journal', async () => {
@@ -387,5 +427,90 @@ describe('catalog, stock and billing', () => {
     expect(file.status).toBe(200);
     expect(file.body.DocDtls.No).toBe(bill.body.number);
     expect(file.body.ValDtls.TotInvVal).toBe(200);
+  });
+
+  it('does not save a new customer when their bill fails', async () => {
+    const seeded = await seedDb();
+    const auth = { Authorization: `Bearer ${await tokenFor('owner@dsm.test', 'Owner@123')}` };
+    const products = await request(app).get('/api/v1/products').query({ q: 'DHT22' }).set(auth);
+    const item = products.body.items[0].stockItems[0];
+    const failed = await request(app).post('/api/v1/pos/bills').set(auth).set('Idempotency-Key', 'ghost-buyer').send({
+      locationId: seeded.branches.BPL.locations.FLOOR,
+      lines: [{ stockItemId: item.id, qty: 100000 }],
+      payments: [],
+      customerPhone: '9111111111',
+      customerName: 'Ghost Buyer',
+    });
+    expect(failed.status).toBe(409);
+    const { Customer } = await import('../src/modules/customers/model');
+    expect(await Customer.countDocuments({ phone: '9111111111' })).toBe(0);
+  });
+
+  it('stops a cashier guessing the manager PIN after five wrong tries', async () => {
+    const seeded = await seedDb();
+    const auth = { Authorization: `Bearer ${await tokenFor('bpl.cashier@dsm.test', 'Cashier@123')}` };
+    const products = await request(app).get('/api/v1/products').query({ q: 'DHT22' }).set(auth);
+    const item = products.body.items[0].stockItems[0];
+    const base = { locationId: seeded.branches.BPL.locations.FLOOR, lines: [{ stockItemId: item.id, qty: 1 }], payments: [] };
+    const plain = await request(app).post('/api/v1/pos/quote').set(auth).send(base);
+    const discountPaise = Math.round(plain.body.lines[0].unitPricePaise * 0.1);
+    const guess = (pin: string) => request(app).post('/api/v1/pos/quote').set(auth).send({ ...base, discountPaise, approval: { pin, reason: 'Guessing' } });
+    for (const pin of ['1111', '2222', '3333', '4444', '9999']) expect((await guess(pin)).status).toBe(403);
+    const blocked = await guess('5678');
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.code).toBe('RATE_LIMIT');
+  });
+
+  it('lets a manager PIN approve a discount the cashier cannot give', async () => {
+    const seeded = await seedDb();
+    const cashier = await tokenFor('bpl.cashier@dsm.test', 'Cashier@123');
+    const auth = { Authorization: `Bearer ${cashier}` };
+    const products = await request(app).get('/api/v1/products').query({ q: 'DHT22' }).set(auth);
+    const item = products.body.items[0].stockItems[0];
+    const floor = seeded.branches.BPL.locations.FLOOR;
+    const quote = await request(app).post('/api/v1/pos/quote').set(auth).send({
+      locationId: floor,
+      lines: [{ stockItemId: item.id, qty: 1 }],
+      payments: [],
+    });
+    const discountPaise = Math.round(quote.body.lines[0].unitPricePaise * 0.1);
+    const body = {
+      locationId: floor,
+      lines: [{ stockItemId: item.id, qty: 1 }],
+      discountPaise,
+      payments: [] as Array<{ method: 'cash'; amountPaise: number }>,
+    };
+    const refused = await request(app).post('/api/v1/pos/bills').set(auth).set('Idempotency-Key', 'discount-none').send(body);
+    expect(refused.status).toBe(403);
+    expect(refused.body.code).toBe('DISCOUNT_LIMIT');
+    const self = await request(app).post('/api/v1/pos/quote').set(auth).send({
+      ...body,
+      approval: { pin: '1234', reason: 'My own discount' },
+    });
+    expect(self.status).toBe(403);
+    const tooHigh = await request(app).post('/api/v1/pos/quote').set(auth).send({
+      ...body,
+      discountPaise: Math.round(quote.body.lines[0].unitPricePaise * 0.3),
+      approval: { pin: '5678', reason: 'Too much off' },
+    });
+    expect(tooHigh.status).toBe(403);
+    const approvedQuote = await request(app).post('/api/v1/pos/quote').set(auth).send({
+      ...body,
+      approval: { pin: '5678', reason: 'Regular customer' },
+    });
+    expect(approvedQuote.status).toBe(200);
+    const bill = await request(app)
+      .post('/api/v1/pos/bills')
+      .set(auth)
+      .set('Idempotency-Key', 'discount-manager')
+      .send({
+        ...body,
+        approval: { pin: '5678', reason: 'Regular customer' },
+        payments: [{ method: 'cash', amountPaise: approvedQuote.body.totalPaise }],
+      });
+    expect(bill.status).toBe(201);
+    const audit = await AuditLog.findOne({ entity: 'invoice', entityId: bill.body.id });
+    expect(audit?.reason).toBe('Regular customer');
+    expect((audit as unknown as { after?: { approvedBy?: string } }).after?.approvedBy).toBe('Bhopal Manager');
   });
 });

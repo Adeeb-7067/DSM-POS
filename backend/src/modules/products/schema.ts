@@ -3,7 +3,7 @@ import { pageQuerySchema, objectIdSchema } from '../organization/schema';
 
 const paise = z.number().int().nonnegative();
 
-const variantSchema = z.object({
+export const variantSchema = z.object({
   sku: z.string().trim().min(1).max(40),
   variantName: z.string().trim().max(80).default(''),
   attributes: z.record(z.string()).optional(),

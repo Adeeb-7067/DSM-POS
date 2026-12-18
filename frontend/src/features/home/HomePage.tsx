@@ -34,8 +34,10 @@ interface Overview {
 export function HomePage() {
   const { user } = useAuth();
   const { branchId } = useDesk();
+  const canReport = can(user, 'report.report.view');
   const overview = useQuery({
     queryKey: ['overview', branchId],
+    enabled: canReport,
     queryFn: () => api<Overview>(`/api/v1/reports/overview${branchId ? `?branchId=${branchId}` : ''}`),
   });
   const data = overview.data;
@@ -53,10 +55,33 @@ export function HomePage() {
   const duePaise = sales.data?.duePaise ?? 0;
   const approvals = useQuery({
     queryKey: ['desk', 'approval'],
-    enabled: can(user, 'organization.branch.view'),
+    enabled: can(user, 'organization.branch.manage'),
     queryFn: () => api<{ items: Array<{ status: string; title: string }> }>('/api/v1/desk/records?kind=approval'),
   });
   const waiting = (approvals.data?.items ?? []).filter((row) => row.status === 'open');
+
+  if (!canReport) {
+    return (
+      <div className="page-enter space-y-4">
+        <PageHeader
+          title={`Welcome${user?.name ? `, ${user.name}` : ''}`}
+          subtitle="Pick up where you left off."
+          image="/dsm-hero-retail.jpg"
+          action={can(user, 'pos.bill.create') ? <Link to="/pos"><Button variant="orange">Open POS</Button></Link> : undefined}
+        />
+        <Surface>
+          <p className="font-semibold text-ink">Your modules</p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {allNavItems().filter((item) => canSeeNavItem(user, item)).map((item) => (
+              <Link key={item.to} to={item.to} className="rounded-[10px] border border-line px-3 py-2 text-sm font-semibold text-ink transition hover:border-orange/40 hover:bg-orange/[0.04]">
+                {item.label}
+              </Link>
+            ))}
+          </div>
+        </Surface>
+      </div>
+    );
+  }
 
   return (
     <div className="page-enter space-y-4">

@@ -18,6 +18,9 @@ const REDACT = new Set([
 
 function redact(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redact);
+  if (value instanceof Error) {
+    return { name: value.name, message: value.message, stack: value.stack, ...(redact({ ...value }) as object) };
+  }
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
     for (const [key, inner] of Object.entries(value as Record<string, unknown>)) {

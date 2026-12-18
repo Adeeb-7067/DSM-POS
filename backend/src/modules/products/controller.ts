@@ -28,6 +28,10 @@ export async function update(req: Request, res: Response): Promise<void> {
   res.json(await products.updateProduct(requireActor(req), String(req.params.id), req.body, meta(req)));
 }
 
+export async function addVariant(req: Request, res: Response): Promise<void> {
+  res.status(201).json(await products.addVariant(requireActor(req), String(req.params.id), req.body, meta(req)));
+}
+
 export async function updatePrice(req: Request, res: Response): Promise<void> {
   res.json(await products.updatePrice(requireActor(req), String(req.params.id), req.body, meta(req)));
 }

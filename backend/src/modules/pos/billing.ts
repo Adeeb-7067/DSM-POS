@@ -12,17 +12,22 @@ import { post, wacPaise } from '../inventory/service';
 import { expandedCostLines } from '../operations/fulfillment';
 import { takeSerialUnit } from '../identifiers/service';
 import { SerialUnit } from '../identifiers/model';
+import { Company, DEFAULT_COMPANY_SETTINGS } from '../organization/model';
 import { getBranch, getLocation } from '../organization/service';
 import { resolve as resolvePrice } from '../pricing/service';
 import { loadSellableItem } from '../products/service';
 import { Invoice, type InvoiceLine } from '../sales/model';
 import { calculateLine, roundInvoiceTotal } from '../tax/service';
+import { actorForPin } from '../users/authService';
+import { assertPinApprovalAllowed, recordPinApproval } from '../../middleware/rateLimit';
+
+const SHIPPING_CAP_PAISE = 1_000_000;
 
 export interface BillInput {
   locationId: string;
   lines: Array<{ stockItemId: string; qty: number; serialUnitId?: string }>;
   discountPaise?: number;
-  payments: Array<{ method: 'cash' | 'upi' | 'card' | 'bank'; amountPaise: number; reference?: string }>;
+  payments: Array<{ method: 'cash' | 'upi' | 'card' | 'bank' | 'exchange'; amountPaise: number; reference?: string }>;
   customerPhone?: string;
   customerName?: string;
   customerGstin?: string;
@@ -31,6 +36,7 @@ export interface BillInput {
   couponCode?: string;
   salesperson?: string;
   note?: string;
+  approval?: { pin: string; reason: string };
 }
 
 interface CustomerSnap {
@@ -99,6 +105,12 @@ async function priceCart(actor: Actor, input: BillInput, customer: CustomerSnap 
 
   const grossTotal = prepared.reduce((sum, line) => sum + line.gross, 0);
   let discount = (input.discountPaise ?? 0) + (input.extraDiscountPaise ?? 0);
+  if (discount > grossTotal) {
+    throw new AppError('VALIDATION', `Discount ₹${(discount / 100).toFixed(2)} is more than the bill ₹${(grossTotal / 100).toFixed(2)}.`, 400);
+  }
+  if ((input.shippingPaise ?? 0) > SHIPPING_CAP_PAISE) {
+    throw new AppError('VALIDATION', 'Shipping can be at most ₹10,000 on one bill.', 400);
+  }
   if (input.couponCode?.trim()) {
     const { DeskRecord } = await import('../desk/model');
     const promo = await DeskRecord.findOne({
@@ -115,14 +127,43 @@ async function priceCart(actor: Actor, input: BillInput, customer: CustomerSnap 
   if (discount < 0 || discount > grossTotal) {
     throw new AppError('VALIDATION', 'Discount cannot be negative or more than the bill.', 400);
   }
+  let approver: { id: string; name: string } | null = null;
   const limit = actor.limits.maxDiscountPercent;
-  if (limit != null && grossTotal > 0 && discount * 100 > limit * grossTotal) {
-    throw new AppError(
-      'DISCOUNT_LIMIT',
-      `Your discount limit is ${limit}%. Reduce the discount or ask a manager.`,
-      403,
-      { maxDiscountPercent: limit },
-    );
+  const overLimit = limit != null && grossTotal > 0 && discount * 100 > limit * grossTotal;
+  if (overLimit) {
+    const pin = input.approval?.pin?.trim() ?? '';
+    const reason = input.approval?.reason?.trim() ?? '';
+    if (!pin || reason.length < 3) {
+      throw new AppError(
+        'DISCOUNT_LIMIT',
+        `Your discount limit is ${limit}%. Ask a manager to approve it with their PIN and a reason.`,
+        403,
+        { maxDiscountPercent: limit },
+      );
+    }
+    const pinKey = `${actor.companyId}:${actor.id}`;
+    assertPinApprovalAllowed(pinKey);
+    let manager: Actor;
+    try {
+      manager = await actorForPin(pin, actor.companyId);
+    } catch (err) {
+      if (err instanceof AppError && err.code === 'INVALID_CREDENTIALS') recordPinApproval(pinKey, false);
+      throw err;
+    }
+    recordPinApproval(pinKey, true);
+    if (manager.id === actor.id) {
+      throw new AppError('FORBIDDEN', 'You cannot approve a discount on your own bill.', 403);
+    }
+    const cap = manager.limits.maxDiscountPercent;
+    if (cap != null && discount * 100 > cap * grossTotal) {
+      throw new AppError(
+        'DISCOUNT_LIMIT',
+        `That PIN can approve up to ${cap}%. Reduce the discount or ask someone with a higher limit.`,
+        403,
+        { maxDiscountPercent: cap },
+      );
+    }
+    approver = { id: manager.id, name: manager.name };
   }
   const shares = allocate(prepared.map((line) => line.gross), discount);
   const invoiceLines: InvoiceLine[] = prepared.map((line, index) => {
@@ -182,6 +223,7 @@ async function priceCart(actor: Actor, input: BillInput, customer: CustomerSnap 
     cgstPaise,
     sgstPaise,
     igstPaise,
+    approver,
   };
 }
 
@@ -249,7 +291,7 @@ export async function completeBill(
       phone: input.customerPhone,
       name: input.customerName,
       gstin: input.customerGstin,
-    });
+    }, session);
     customer = {
       id: String(saved._id),
       name: saved.name,
@@ -276,6 +318,7 @@ export async function completeBill(
     cgstPaise,
     sgstPaise,
     igstPaise,
+    approver,
   } = priced;
   const paid = input.payments.reduce((sum, payment) => sum + payment.amountPaise, 0);
   if (paid > totalPaise) {
@@ -331,9 +374,11 @@ export async function completeBill(
     }
   }
 
+  const company = await Company.findById(actor.companyId).session(session).lean();
+  const companySettings = { ...DEFAULT_COMPANY_SETTINGS, ...(company?.settings ?? {}) };
   const invoiceId = new mongoose.Types.ObjectId();
   const number = formatGstNumber(
-    branch.code,
+    companySettings.invoicePrefix || branch.code,
     financialYearLabel(),
     await nextSequence(counterKey('invoice', branch.gstin), session),
   );
@@ -394,7 +439,7 @@ export async function completeBill(
         payments: input.payments,
         shippingPaise,
         couponCode: input.couponCode?.trim().toUpperCase() ?? '',
-        salesperson: input.salesperson ?? actor.name,
+        salesperson: companySettings.allowAssignSalesperson === false ? actor.name : input.salesperson?.trim() || actor.name,
         note: input.note ?? '',
         status: balancePaise === 0 ? 'paid' : paid === 0 ? 'posted' : 'partially_paid',
         createdBy: actor.id,
@@ -441,7 +486,8 @@ export async function completeBill(
       action: 'create',
       entity: 'invoice',
       entityId: String(invoiceId),
-      after: { number, totalPaise },
+      after: { number, totalPaise, approvedBy: approver?.name ?? null },
+      reason: approver ? input.approval?.reason?.trim() ?? null : null,
     },
     session,
   );
@@ -455,7 +501,28 @@ export async function completeBill(
       branchName: branch.name,
       gstin: branch.gstin,
       placeOfSupplyState: place,
+      seller: {
+        name: company?.legalName || branch.name,
+        addressLine1: branch.addressLine1,
+        addressLine2: branch.addressLine2,
+        city: branch.city,
+        state: branch.state,
+        pincode: branch.pincode,
+        phone: branch.phone || companySettings.phone,
+        email: companySettings.email,
+        gstin: branch.gstin,
+      },
+      invoiceMeta: {
+        logoUrl: company?.logoUrl ?? '',
+        paymentTerms: companySettings.paymentTerms,
+        invoiceNotes: companySettings.invoiceNotes,
+        bankDetails: companySettings.bankDetails,
+        termsAndConditions: companySettings.termsAndConditions,
+        printStyle: companySettings.printStyle,
+      },
       customerName,
+      customerPhone,
+      customerGstin,
       lines: invoiceLines,
       taxablePaise,
       cgstPaise,
@@ -464,6 +531,7 @@ export async function completeBill(
       roundOffPaise,
       totalPaise,
       shippingPaise,
+      paidPaise: paid,
       balancePaise,
       payments: input.payments,
       createdAt: new Date().toISOString(),

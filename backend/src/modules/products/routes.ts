@@ -4,7 +4,7 @@ import { P } from '../../core/permissions';
 import { requireAuth, requirePermission } from '../../middleware/auth';
 import { idParamsSchema } from '../organization/schema';
 import * as controller from './controller';
-import { createProductSchema, namedSchema, pricePatchSchema, productListQuery, updateProductSchema } from './schema';
+import { createProductSchema, namedSchema, pricePatchSchema, productListQuery, updateProductSchema, variantSchema } from './schema';
 
 export const productRoutes = Router();
 productRoutes.use(requireAuth);
@@ -20,6 +20,12 @@ productRoutes.patch(
   requirePermission(P.productManage),
   validate({ params: idParamsSchema, body: updateProductSchema }),
   asyncHandler(controller.update),
+);
+productRoutes.post(
+  '/:id/variants',
+  requirePermission(P.productManage),
+  validate({ params: idParamsSchema, body: variantSchema }),
+  asyncHandler(controller.addVariant),
 );
 productRoutes.patch(
   '/stock-items/:id/price',

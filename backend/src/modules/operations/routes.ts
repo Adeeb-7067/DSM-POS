@@ -2,8 +2,10 @@ import { Router } from 'express';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { asyncHandler, requireActor, validate } from '../../core/http';
+import { withIdempotency } from '../../core/idempotency';
 import { P } from '../../core/permissions';
 import { requireAuth, requirePermission } from '../../middleware/auth';
+import { readReportQuery } from '../../core/reportScope';
 import { idParamsSchema, objectIdSchema } from '../organization/schema';
 import * as fulfillment from './fulfillment';
 import * as ops from './service';
@@ -95,12 +97,33 @@ operationRoutes.post(
   }),
 );
 operationRoutes.post(
+  '/exchanges',
+  requirePermission(P.posReturn),
+  validate({
+    body: z.object({
+      invoiceId: objectIdSchema,
+      locationId: objectIdSchema,
+      reason: z.string().trim().min(3).max(200),
+      lines: z.array(lineQty).min(1),
+      newLines: z.array(z.object({ stockItemId: objectIdSchema, qty: z.number().int().positive() })).min(1),
+      method: z.enum(['cash', 'upi', 'card', 'bank']),
+    }),
+  }),
+  asyncHandler(async (req: Request, res: Response) => {
+    const result = await withIdempotency(req, async (session) => ({
+      status: 201,
+      body: await ops.exchangeSale(requireActor(req), req.body, session),
+    }));
+    res.status(result.status).json(result.body);
+  }),
+);
+operationRoutes.post(
   '/invoices/:id/collect',
   requirePermission(P.posBill),
   validate({
     params: idParamsSchema,
     body: z.object({
-      method: z.enum(['cash', 'upi', 'card']),
+      method: z.enum(['cash', 'upi', 'card', 'wallet']),
       amountPaise: z.number().int().positive(),
       reference: z.string().trim().max(40).optional(),
     }),
@@ -131,10 +154,10 @@ operationRoutes.post(
 );
 
 operationRoutes.get('/reports/sales', requirePermission(P.reportView), asyncHandler(async (req: Request, res: Response) => {
-  res.json(await ops.salesReport(requireActor(req)));
+  res.json(await ops.salesReport(requireActor(req), readReportQuery(req.query)));
 }));
 operationRoutes.get('/reports/stock', requirePermission(P.reportView), asyncHandler(async (req: Request, res: Response) => {
-  res.json(await ops.stockReport(requireActor(req)));
+  res.json(await ops.stockReport(requireActor(req), readReportQuery(req.query).branchId));
 }));
 operationRoutes.get('/journals', requirePermission(P.journalView), asyncHandler(async (req: Request, res: Response) => {
   res.json(await ops.listJournals(requireActor(req)));

@@ -97,6 +97,7 @@ export async function seed(): Promise<SeedResult> {
       email: 'bpl.manager@dsm.test',
       phone: '9000000002',
       password: 'Manager@123',
+      pin: '5678',
       roleIds: [managerRole],
       scope: { type: 'branches', branchIds: [bpl.id] },
     },

@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
+import { appRoutes, canSeeNavItem, navItemForPath } from '../lib/deskNav';
 import { LoginPage } from '../features/auth/LoginPage';
 import { BranchesPage } from '../features/branches/BranchesPage';
 import { ImagesPage } from '../features/media/ImagesPage';
@@ -40,6 +41,66 @@ function Guest({ children }: { children: ReactNode }) {
   return children;
 }
 
+function NoAccess() {
+  return (
+    <div className="surface mx-auto max-w-lg px-6 py-12 text-center">
+      <h1 className="text-lg font-semibold text-ink">You do not have access to this page</h1>
+      <p className="mt-2 text-sm text-mute">Ask a manager if you need it.</p>
+      <Link to="/" className="mt-4 inline-block text-sm font-semibold text-orangeDark">Back to the dashboard</Link>
+    </div>
+  );
+}
+
+function NotFound() {
+  return (
+    <div className="surface mx-auto max-w-lg px-6 py-12 text-center">
+      <h1 className="text-lg font-semibold text-ink">Page not found</h1>
+      <p className="mt-2 text-sm text-mute">This address does not match any page. Check the link or use the menu.</p>
+      <Link to="/" className="mt-4 inline-block text-sm font-semibold text-orangeDark">Back to the dashboard</Link>
+    </div>
+  );
+}
+
+function PageGuard({ permissionPath, children }: { permissionPath: string; children: ReactNode }) {
+  const { user } = useAuth();
+  const item = navItemForPath(permissionPath);
+  if (!item || !canSeeNavItem(user, item)) return <NoAccess />;
+  return children;
+}
+
+const pages: Record<string, ReactNode> = {
+  '': <HomePage />,
+  pos: <PosPage />,
+  products: <ProductsPage />,
+  images: <ImagesPage />,
+  stock: <StockPage />,
+  warehouse: <WarehousePage />,
+  invoices: <InvoicesPage />,
+  'invoices/:id': <InvoiceDetailPage />,
+  customers: <CustomersPage />,
+  branches: <BranchesPage />,
+  purchases: <PurchasesPage />,
+  transfers: <TransfersPage />,
+  reports: <ReportsPage />,
+  books: <BooksPage />,
+  staff: <StaffPage />,
+  search: <SearchPage />,
+  quotes: <QuotePage />,
+  orders: <OrderPage />,
+  suppliers: <SuppliersPage />,
+  'supplier-returns': <SupplierReturnPage />,
+  labels: <LabelsPage />,
+  categories: <CatalogPage />,
+  crm: <CrmPage />,
+  accounts: <BooksDeskPage />,
+  statements: <ReportsDeskPage />,
+  people: <PeoplePage />,
+  office: <OfficePage />,
+  settings: <SettingsPage />,
+  promos: <RecordsPage kind="promo" title="Promo codes" subtitle="Create a code and use it at the counter. The amount field is the percent off." />,
+  registers: <RecordsPage kind="shift" title="Registers" subtitle="Open a shift with the opening cash, then close it when the counter is counted." amountLabel="Opening cash ₹" />,
+};
+
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -62,36 +123,18 @@ export function App() {
                 </RequireAuth>
               }
             >
-              <Route index element={<HomePage />} />
-              <Route path="pos" element={<PosPage />} />
-              <Route path="products" element={<ProductsPage />} />
-              <Route path="images" element={<ImagesPage />} />
-              <Route path="stock" element={<StockPage />} />
-              <Route path="warehouse" element={<WarehousePage />} />
-              <Route path="invoices" element={<InvoicesPage />} />
-              <Route path="customers" element={<CustomersPage />} />
-              <Route path="branches" element={<BranchesPage />} />
-              <Route path="purchases" element={<PurchasesPage />} />
-              <Route path="transfers" element={<TransfersPage />} />
-              <Route path="reports" element={<ReportsPage />} />
-              <Route path="books" element={<BooksPage />} />
-              <Route path="staff" element={<StaffPage />} />
-              <Route path="invoices/:id" element={<InvoiceDetailPage />} />
-              <Route path="search" element={<SearchPage />} />
-              <Route path="quotes" element={<QuotePage />} />
-              <Route path="orders" element={<OrderPage />} />
-              <Route path="suppliers" element={<SuppliersPage />} />
-              <Route path="supplier-returns" element={<SupplierReturnPage />} />
-              <Route path="labels" element={<LabelsPage />} />
-              <Route path="categories" element={<CatalogPage />} />
-              <Route path="crm" element={<CrmPage />} />
-              <Route path="accounts" element={<BooksDeskPage />} />
-              <Route path="statements" element={<ReportsDeskPage />} />
-              <Route path="people" element={<PeoplePage />} />
-              <Route path="office" element={<OfficePage />} />
-              <Route path="settings" element={<SettingsPage />} />
-              <Route path="promos" element={<RecordsPage kind="promo" title="Promo codes" subtitle="Create a code and use it at the counter. The amount field is the percent off." />} />
-              <Route path="registers" element={<RecordsPage kind="shift" title="Registers" subtitle="Open a shift with the opening cash, then close it when the counter is counted." amountLabel="Opening cash ₹" />} />
+              {appRoutes.map((route) =>
+                route.path === '' ? (
+                  <Route key="index" index element={<PageGuard permissionPath={route.permissionPath}>{pages['']}</PageGuard>} />
+                ) : (
+                  <Route
+                    key={route.path}
+                    path={route.path}
+                    element={<PageGuard permissionPath={route.permissionPath}>{pages[route.path]}</PageGuard>}
+                  />
+                ),
+              )}
+              <Route path="*" element={<NotFound />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

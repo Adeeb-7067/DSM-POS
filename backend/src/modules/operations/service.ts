@@ -1,14 +1,18 @@
-import mongoose from 'mongoose';
+import mongoose, { type ClientSession } from 'mongoose';
 import { writeAudit } from '../../core/audit';
 import { AuditLog } from '../../core/audit';
-import { counterKey, formatGstNumber, nextSequence } from '../../core/counters';
+import { counterKey, formatDocNumber, nextSequence } from '../../core/counters';
 import { AppError } from '../../core/errors';
+import { validateGstin } from '../../core/gstin';
+import { P } from '../../core/permissions';
+import { scopedMatch, type ReportQuery } from '../../core/reportScope';
 import { assertBranch } from '../../core/scope';
-import { financialYearLabel } from '../../core/time';
+import { IST_TIMEZONE, financialYearLabel } from '../../core/time';
 import { withTxn } from '../../core/txn';
 import type { Actor } from '../../core/types';
 import { accountId, ensureBranchCash, ensureChart, paymentAccountCode, postJournal } from '../accounting/service';
 import { Account, JournalEntry } from '../accounting/model';
+import { Customer } from '../customers/model';
 import { InventoryBalance, ItemCost } from '../inventory/model';
 import { post, wacPaise } from '../inventory/service';
 import { issueSerialUnits, releaseSerialUnit } from '../identifiers/service';
@@ -28,7 +32,16 @@ export async function getInvoice(actor: Actor, id: string) {
   if (!row) throw new AppError('NOT_FOUND', 'That invoice does not exist.', 404);
   assertBranch(actor, String(row.branchId));
   const branch = await getBranch(actor, String(row.branchId));
+  const notes = await CreditNote.find({ companyId: actor.companyId, invoiceId: row._id }).sort({ createdAt: 1 });
   return {
+    creditNotes: notes.map((note) => ({
+      id: String(note._id),
+      number: note.number,
+      totalPaise: note.totalPaise,
+      refundMethod: String(note.get('refundMethod') ?? ''),
+      refundCashPaise: Number(note.get('refundCashPaise') ?? 0),
+      createdAt: note.get('createdAt') as Date | undefined,
+    })),
     id: String(row._id),
     number: row.number,
     branchName: branch.name,
@@ -43,6 +56,7 @@ export async function getInvoice(actor: Actor, id: string) {
     cgstPaise: row.cgstPaise,
     sgstPaise: row.sgstPaise,
     igstPaise: row.igstPaise,
+    shippingPaise: row.shippingPaise ?? 0,
     roundOffPaise: row.roundOffPaise,
     totalPaise: row.totalPaise,
     amountPaidPaise: row.amountPaidPaise,
@@ -68,12 +82,18 @@ export async function listSuppliers(actor: Actor) {
 }
 
 export async function createSupplier(actor: Actor, input: { name: string; phone?: string; gstin?: string; city?: string }) {
+  const phone = (input.phone ?? '').replace(/[\s-]/g, '').replace(/^(\+?91|0)(?=\d{10}$)/, '');
+  if (phone && !/^\d{10}$/.test(phone)) throw new AppError('VALIDATION', 'Supplier phone must be a 10-digit number.', 400);
+  const gstin = input.gstin?.trim() ? validateGstin(input.gstin) : '';
+  if (gstin && (await Supplier.exists({ companyId: actor.companyId, gstin }))) {
+    throw new AppError('CONFLICT', 'Another supplier already has this GSTIN.', 409);
+  }
   const [doc] = await Supplier.create([
     {
       companyId: actor.companyId,
       name: input.name.trim(),
-      phone: input.phone ?? '',
-      gstin: (input.gstin ?? '').toUpperCase(),
+      phone,
+      gstin,
       city: input.city ?? '',
     },
   ]);
@@ -115,7 +135,7 @@ export async function receiveGoods(
 
   return withTxn(async (session) => {
     const receiptId = new mongoose.Types.ObjectId();
-    const number = formatGstNumber(branch.code, financialYearLabel(), await nextSequence(counterKey('grn', branch.gstin), session));
+    const number = formatDocNumber('GRN', branch.code, financialYearLabel(), await nextSequence(counterKey('grn', branch.gstin), session));
     const prepared = [];
     for (const line of input.lines) {
       if (!Number.isInteger(line.qty) || line.qty < 1) throw new AppError('VALIDATION', 'Received quantity must be at least 1.', 400);
@@ -377,7 +397,7 @@ export async function dispatchTransfer(
 
   return withTxn(async (session) => {
     const transferId = new mongoose.Types.ObjectId();
-    const number = formatGstNumber(fromBranch.code, financialYearLabel(), await nextSequence(counterKey('transfer', fromBranch.gstin), session));
+    const number = formatDocNumber('TR', fromBranch.code, financialYearLabel(), await nextSequence(counterKey('transfer', fromBranch.gstin), session));
     const lines = [];
     for (const line of input.lines) {
       if (!Number.isInteger(line.qty) || line.qty < 1) throw new AppError('VALIDATION', 'Transfer quantity must be at least 1.', 400);
@@ -483,7 +503,7 @@ export async function receiveTransfer(actor: Actor, id: string) {
     }
     await post(movements, session);
     const updated = await StockTransfer.updateOne({ _id: transfer._id, status: 'in_transit' }, { $set: { status: 'received' } }, { session });
-    if (updated.modifiedCount === 0) throw new AppError('CONFLICT', 'This transfer was received by someone else.', 409);
+    if (updated.modifiedCount === 0) throw new AppError('CONFLICT', 'This transfer is already received. Refresh to see the stock.', 409);
     return { id: String(transfer._id), number: transfer.number, status: 'received' };
   });
 }
@@ -491,17 +511,21 @@ export async function receiveTransfer(actor: Actor, id: string) {
 export async function returnSale(
   actor: Actor,
   input: { invoiceId: string; lines: Array<{ stockItemId: string; qty: number }>; reason: string },
+  existing?: ClientSession,
+  settlement?: { exchangePaise: number; refundCashPaise: number },
 ) {
   if (!input.reason.trim()) throw new AppError('VALIDATION', 'Say why the goods are coming back.', 400);
-  const invoice = await Invoice.findOne({ _id: input.invoiceId, companyId: actor.companyId });
-  if (!invoice) throw new AppError('NOT_FOUND', 'That invoice does not exist.', 404);
-  assertBranch(actor, String(invoice.branchId));
-  if (invoice.status === 'cancelled') throw new AppError('CONFLICT', 'A cancelled bill cannot be returned.', 409);
-  const branch = await getBranch(actor, String(invoice.branchId));
+  const found = await Invoice.findOne({ _id: input.invoiceId, companyId: actor.companyId });
+  if (!found) throw new AppError('NOT_FOUND', 'That invoice does not exist.', 404);
+  assertBranch(actor, String(found.branchId));
+  const branch = await getBranch(actor, String(found.branchId));
   await ensureChart(actor.companyId);
   await ensureBranchCash(actor.companyId, branch.id, branch.code);
 
-  return withTxn(async (session) => {
+  const run = async (session: ClientSession) => {
+    const invoice = await Invoice.findOne({ _id: found._id, companyId: actor.companyId }).session(session);
+    if (!invoice) throw new AppError('NOT_FOUND', 'That invoice does not exist.', 404);
+    if (invoice.status === 'cancelled') throw new AppError('CONFLICT', 'A cancelled bill cannot be returned.', 409);
     const lines = invoice.lines.map((line) => ({ ...line }));
     const returned = [];
     for (const request of input.lines) {
@@ -543,7 +567,7 @@ export async function returnSale(
     );
     const cogsPaise = restored.reduce((sum, line) => sum + line.unitCostPaise * line.qty, 0);
     const noteId = new mongoose.Types.ObjectId();
-    const number = formatGstNumber(branch.code, financialYearLabel(), await nextSequence(counterKey('credit', branch.gstin), session));
+    const number = formatDocNumber('CN', branch.code, financialYearLabel(), await nextSequence(counterKey('credit', branch.gstin), session));
 
     await post(
       restored.map((line) => ({
@@ -565,7 +589,16 @@ export async function returnSale(
     );
 
     const againstDue = Math.min(invoice.balancePaise, totalPaise);
-    const refundCash = totalPaise - againstDue;
+    const naturalRefund = totalPaise - againstDue;
+    const refundCash = settlement ? settlement.refundCashPaise : naturalRefund;
+    const exchangePaise = settlement?.exchangePaise ?? 0;
+    const paidMethods = [...new Set(invoice.payments.map((payment) => payment.method))];
+    const onlyMethod = paidMethods.length === 1 ? paidMethods[0] : 'cash';
+    const customerId = invoice.get('customerId') as mongoose.Types.ObjectId | null;
+    const refundMethod = (onlyMethod === 'wallet' && !customerId) || onlyMethod === 'exchange' ? 'cash' : (onlyMethod ?? 'cash');
+    if (refundMethod === 'wallet' && refundCash) {
+      await Customer.updateOne({ _id: customerId, companyId: actor.companyId }, { $inc: { walletPaise: refundCash } }, { session });
+    }
     invoice.lines = lines;
     invoice.balancePaise = invoice.balancePaise - againstDue;
     invoice.markModified('lines');
@@ -586,6 +619,8 @@ export async function returnSale(
           sgstPaise,
           igstPaise,
           totalPaise,
+          refundMethod,
+          refundCashPaise: refundCash,
           reason: input.reason,
           createdBy: actor.id,
         },
@@ -604,13 +639,14 @@ export async function returnSale(
     if (gap > 0) journal.push({ accountId: await accountId(actor.companyId, 'ROUND', session), debitPaise: gap, creditPaise: 0, narration: number });
     if (gap < 0) journal.push({ accountId: await accountId(actor.companyId, 'ROUND', session), debitPaise: 0, creditPaise: -gap, narration: number });
     if (againstDue) journal.push({ accountId: await accountId(actor.companyId, 'RECEIVABLE', session), debitPaise: 0, creditPaise: againstDue, narration: number });
-    const paidMethods = [...new Set(invoice.payments.map((payment) => payment.method))];
-    const refundMethod = paidMethods.length === 1 ? paidMethods[0] : 'cash';
+    if (exchangePaise) {
+      journal.push({ accountId: await accountId(actor.companyId, 'EXCHANGE', session), debitPaise: 0, creditPaise: exchangePaise, narration: number });
+    }
     if (refundCash) {
       journal.push({
         accountId: await accountId(
           actor.companyId,
-          paymentAccountCode(refundMethod === 'upi' || refundMethod === 'card' || refundMethod === 'bank' ? refundMethod : 'cash', branch.code),
+          paymentAccountCode(['upi', 'card', 'bank', 'wallet'].includes(refundMethod) ? (refundMethod as 'upi' | 'card' | 'bank' | 'wallet') : 'cash', branch.code),
           session,
         ),
         debitPaise: 0,
@@ -624,10 +660,53 @@ export async function returnSale(
     }
     await postJournal({ companyId: actor.companyId, branchId: branch.id, sourceType: 'creditNote', sourceId: String(noteId), date: new Date(), lines: journal }, session);
     return { id: String(noteId), number, totalPaise, refundCashPaise: refundCash };
-  });
+  };
+  if (existing) return run(existing);
+  return withTxn(run);
 }
 
-export async function collectDue(actor: Actor, invoiceId: string, input: { method: 'cash' | 'upi' | 'card'; amountPaise: number; reference?: string }) {
+export async function exchangeSale(
+  actor: Actor,
+  input: {
+    invoiceId: string;
+    lines: Array<{ stockItemId: string; qty: number }>;
+    locationId: string;
+    newLines: Array<{ stockItemId: string; qty: number; serialUnitId?: string }>;
+    method: 'cash' | 'upi' | 'card' | 'bank';
+    reason: string;
+  },
+  session: ClientSession,
+) {
+  const { quoteBill, completeBill } = await import('../pos/billing');
+  const quoted = await quoteBill(actor, { locationId: input.locationId, lines: input.newLines, payments: [] });
+  const invoice = await Invoice.findOne({ _id: input.invoiceId, companyId: actor.companyId }).session(session);
+  if (!invoice) throw new AppError('NOT_FOUND', 'That invoice does not exist.', 404);
+  let returnPaise = 0;
+  for (const request of input.lines) {
+    const line = invoice.lines.find((row) => row.stockItemId === request.stockItemId);
+    if (!line) throw new AppError('VALIDATION', 'That item is not on this bill.', 400);
+    returnPaise += Math.round((line.lineTotalPaise * request.qty) / line.qty);
+  }
+  const apply = Math.min(returnPaise, quoted.totalPaise);
+  const refundPaise = returnPaise - apply;
+  const collectPaise = quoted.totalPaise - apply;
+  const note = await returnSale(actor, { invoiceId: input.invoiceId, lines: input.lines, reason: input.reason }, session, {
+    exchangePaise: apply,
+    refundCashPaise: refundPaise,
+  });
+  const payments: Array<{ method: 'cash' | 'upi' | 'card' | 'bank' | 'exchange'; amountPaise: number }> = [];
+  if (apply > 0) payments.push({ method: 'exchange', amountPaise: apply });
+  if (collectPaise > 0) payments.push({ method: input.method, amountPaise: collectPaise });
+  const bill = await completeBill(actor, {
+    locationId: input.locationId,
+    lines: input.newLines,
+    payments,
+    note: `Exchange against ${note.number}`,
+  }, session, { ip: null });
+  return { creditNote: note, invoice: bill.body, collectPaise, refundPaise };
+}
+
+export async function collectDue(actor: Actor, invoiceId: string, input: { method: 'cash' | 'upi' | 'card' | 'wallet'; amountPaise: number; reference?: string }) {
   if (!Number.isInteger(input.amountPaise) || input.amountPaise < 1) throw new AppError('VALIDATION', 'Enter the amount received.', 400);
   const invoice = await Invoice.findOne({ _id: invoiceId, companyId: actor.companyId });
   if (!invoice) throw new AppError('NOT_FOUND', 'That invoice does not exist.', 404);
@@ -639,9 +718,20 @@ export async function collectDue(actor: Actor, invoiceId: string, input: { metho
   return withTxn(async (session) => {
     const fresh = await Invoice.findOne({ _id: invoice._id, balancePaise: { $gte: input.amountPaise } }).session(session);
     if (!fresh) throw new AppError('CONFLICT', 'The due amount changed. Reload and try again.', 409);
+    if (input.method === 'wallet') {
+      const customerId = fresh.get('customerId') as mongoose.Types.ObjectId | null;
+      const spent = customerId
+        ? await Customer.updateOne(
+          { _id: customerId, companyId: actor.companyId, walletPaise: { $gte: input.amountPaise } },
+          { $inc: { walletPaise: -input.amountPaise } },
+          { session },
+        )
+        : { modifiedCount: 0 };
+      if (spent.modifiedCount !== 1) throw new AppError('VALIDATION', 'The customer wallet does not have enough credit.', 400);
+    }
     fresh.balancePaise -= input.amountPaise;
     fresh.amountPaidPaise += input.amountPaise;
-    fresh.payments = [...fresh.payments, { method: input.method, amountPaise: input.amountPaise, reference: input.reference }];
+    fresh.payments = [...fresh.payments, { method: input.method, amountPaise: input.amountPaise, reference: input.reference, paidAt: new Date().toISOString(), collectedBy: actor.id }];
     fresh.status = fresh.balancePaise === 0 ? 'paid' : 'partially_paid';
     fresh.markModified('payments');
     await fresh.save({ session });
@@ -681,42 +771,57 @@ export async function takeHold(actor: Actor, id: string) {
   return { id: String(doc._id), payload: doc.payload };
 }
 
-export async function salesReport(actor: Actor) {
-  const invoices = await Invoice.find({ ...branchScope(actor), status: { $ne: 'cancelled' } }).sort({ createdAt: -1 }).limit(500);
-  const notes = await CreditNote.find(branchScope(actor)).sort({ createdAt: -1 }).limit(500);
-  const byDay = new Map<string, { bills: number; totalPaise: number; taxPaise: number }>();
-  for (const invoice of invoices) {
-    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(invoice.createdAt ?? new Date());
-    const row = byDay.get(day) ?? { bills: 0, totalPaise: 0, taxPaise: 0 };
-    row.bills += 1;
-    row.totalPaise += invoice.totalPaise;
-    row.taxPaise += invoice.cgstPaise + invoice.sgstPaise + invoice.igstPaise;
-    byDay.set(day, row);
-  }
-  const gst = new Map<number, { taxablePaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number }>();
-  for (const invoice of invoices) {
-    for (const line of invoice.lines) {
-      const row = gst.get(line.gstRate) ?? { taxablePaise: 0, cgstPaise: 0, sgstPaise: 0, igstPaise: 0 };
-      row.taxablePaise += line.taxablePaise;
-      row.cgstPaise += line.cgstPaise;
-      row.sgstPaise += line.sgstPaise;
-      row.igstPaise += line.igstPaise;
-      gst.set(line.gstRate, row);
-    }
-  }
-  const dues = invoices
-    .filter((invoice) => invoice.balancePaise > 0)
-    .map((invoice) => ({
+export async function salesReport(actor: Actor, query: ReportQuery = {}) {
+  const match = { ...scopedMatch(actor, query, 'createdAt'), status: { $ne: 'cancelled' } };
+  const noteMatch = scopedMatch(actor, query, 'createdAt');
+  const [dayRows, gstRows, dueRows, noteTotals, dues, notes] = await Promise.all([
+    Invoice.aggregate<{ _id: string; bills: number; totalPaise: number; taxPaise: number }>([
+      { $match: match },
+      {
+        $group: {
+          _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: IST_TIMEZONE } },
+          bills: { $sum: 1 },
+          totalPaise: { $sum: '$totalPaise' },
+          taxPaise: { $sum: { $add: ['$cgstPaise', '$sgstPaise', '$igstPaise'] } },
+        },
+      },
+      { $sort: { _id: 1 } },
+    ]),
+    Invoice.aggregate<{ _id: number; taxablePaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number }>([
+      { $match: match },
+      { $unwind: '$lines' },
+      {
+        $group: {
+          _id: '$lines.gstRate',
+          taxablePaise: { $sum: '$lines.taxablePaise' },
+          cgstPaise: { $sum: '$lines.cgstPaise' },
+          sgstPaise: { $sum: '$lines.sgstPaise' },
+          igstPaise: { $sum: '$lines.igstPaise' },
+        },
+      },
+      { $sort: { _id: 1 } },
+    ]),
+    Invoice.aggregate<{ duePaise: number }>([
+      { $match: { ...match, balancePaise: { $gt: 0 } } },
+      { $group: { _id: null, duePaise: { $sum: '$balancePaise' } } },
+    ]),
+    CreditNote.aggregate<{ returnPaise: number }>([
+      { $match: noteMatch },
+      { $group: { _id: null, returnPaise: { $sum: '$totalPaise' } } },
+    ]),
+    Invoice.find({ ...match, balancePaise: { $gt: 0 } }).sort({ createdAt: -1 }).limit(200),
+    CreditNote.find(noteMatch).sort({ createdAt: -1 }).limit(200),
+  ]);
+  return {
+    days: dayRows.map((row) => ({ day: row._id, bills: row.bills, totalPaise: row.totalPaise, taxPaise: row.taxPaise })),
+    gst: gstRows.map((row) => ({ rate: row._id, taxablePaise: row.taxablePaise, cgstPaise: row.cgstPaise, sgstPaise: row.sgstPaise, igstPaise: row.igstPaise })),
+    dues: dues.map((invoice) => ({
       id: String(invoice._id),
       number: invoice.number,
       customerName: invoice.customerName,
       customerPhone: invoice.customerPhone,
       balancePaise: invoice.balancePaise,
-    }));
-  return {
-    days: [...byDay.entries()].map(([day, row]) => ({ day, ...row })),
-    gst: [...gst.entries()].map(([rate, row]) => ({ rate, ...row })),
-    dues,
+    })),
     returns: notes.map((note) => ({
       id: String(note._id),
       number: note.number,
@@ -724,26 +829,33 @@ export async function salesReport(actor: Actor) {
       totalPaise: note.totalPaise,
       reason: note.reason,
     })),
-    salesPaise: invoices.reduce((sum, invoice) => sum + invoice.totalPaise, 0),
-    returnPaise: notes.reduce((sum, note) => sum + note.totalPaise, 0),
-    duePaise: dues.reduce((sum, row) => sum + row.balancePaise, 0),
+    salesPaise: dayRows.reduce((sum, row) => sum + row.totalPaise, 0),
+    returnPaise: noteTotals[0]?.returnPaise ?? 0,
+    netSalesPaise: dayRows.reduce((sum, row) => sum + row.totalPaise, 0) - (noteTotals[0]?.returnPaise ?? 0),
+    duePaise: dueRows[0]?.duePaise ?? 0,
   };
 }
 
-export async function stockReport(actor: Actor) {
+export async function stockReport(actor: Actor, branchId?: string) {
   const filter: Record<string, unknown> = { companyId: actor.companyId };
-  if (actor.branchIds !== 'all') filter.branchId = { $in: actor.branchIds };
-  const balances = await InventoryBalance.find(filter);
-  const costs = await ItemCost.find({ companyId: actor.companyId });
+  if (branchId) {
+    assertBranch(actor, branchId);
+    filter.branchId = branchId;
+  } else if (actor.branchIds !== 'all') {
+    filter.branchId = { $in: actor.branchIds };
+  }
+  const balances = await InventoryBalance.find(filter).select('stockItemId branchId onHand available damaged inTransit').lean();
+  const costs = await ItemCost.find(filter).select('stockItemId branchId wacPaise').lean();
   const costKey = new Map(costs.map((row) => [`${String(row.stockItemId)}:${String(row.branchId)}`, row.wacPaise]));
-  const items = await StockItem.find({ companyId: actor.companyId });
-  const products = await Product.find({ companyId: actor.companyId });
+  const items = await StockItem.find({ companyId: actor.companyId }).select('productId sku minStock reorderQty').lean();
+  const products = await Product.find({ companyId: actor.companyId }).select('name').lean();
   const productName = new Map(products.map((product) => [String(product._id), product.name]));
   const itemById = new Map(items.map((item) => [String(item._id), item]));
   const rows = balances.map((balance) => {
     const item = itemById.get(String(balance.stockItemId));
     const wac = costKey.get(`${String(balance.stockItemId)}:${String(balance.branchId)}`) ?? 0;
     return {
+      stockItemId: String(balance.stockItemId),
       sku: item?.sku ?? '',
       name: item ? (productName.get(String(item.productId)) ?? item.sku) : 'Item',
       onHand: balance.onHand,
@@ -807,18 +919,33 @@ export async function searchAll(actor: Actor, q: string) {
   const text = q.trim();
   if (text.length < 2) return { products: [], invoices: [], customers: [] };
   const safe = text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const products = await Product.find({ companyId: actor.companyId, name: new RegExp(safe, 'i') }).limit(8);
-  const invoices = await Invoice.find({
-    ...branchScope(actor),
-    $or: [{ number: new RegExp(safe, 'i') }, { customerName: new RegExp(safe, 'i') }, { customerPhone: text }],
-  })
-    .sort({ createdAt: -1 })
-    .limit(8);
+  const rx = new RegExp(safe, 'i');
+  const canSee = (permission: string) => actor.permissions.has(permission);
+  const skuMatches = canSee(P.productView)
+    ? await StockItem.find({ companyId: actor.companyId, sku: rx }).select('productId').limit(8)
+    : [];
+  const skuProductIds = skuMatches.map((item) => item.productId);
+  const products = canSee(P.productView)
+    ? await Product.find({
+      companyId: actor.companyId,
+      $or: [{ name: rx }, ...(skuProductIds.length ? [{ _id: { $in: skuProductIds } }] : [])],
+    }).limit(8)
+    : [];
+  const invoices = canSee(P.invoiceView) || canSee(P.posBill)
+    ? await Invoice.find({
+      ...branchScope(actor),
+      $or: [{ number: rx }, { customerName: rx }, { customerPhone: text }],
+    })
+      .sort({ createdAt: -1 })
+      .limit(8)
+    : [];
   const { Customer } = await import('../customers/model');
-  const customers = await Customer.find({
-    companyId: actor.companyId,
-    $or: [{ name: new RegExp(safe, 'i') }, { phone: text }],
-  }).limit(8);
+  const customers = canSee(P.customerView)
+    ? await Customer.find({
+      companyId: actor.companyId,
+      $or: [{ name: rx }, { phone: text }],
+    }).limit(8)
+    : [];
   return {
     products: products.map((product) => ({ id: String(product._id), name: product.name })),
     invoices: invoices.map((invoice) => ({ id: String(invoice._id), number: invoice.number, customerName: invoice.customerName })),

@@ -22,10 +22,14 @@ const COMPANY_ACCOUNTS = [
   { code: 'UPI', name: 'UPI collections', type: 'asset' },
   { code: 'CARD', name: 'Card collections', type: 'asset' },
   { code: 'BANK', name: 'Bank collections', type: 'asset' },
+  { code: 'EXCHANGE', name: 'Exchange clearing', type: 'liability' },
+  { code: 'WALLET', name: 'Customer wallets', type: 'liability' },
 ] as const;
 
-export function paymentAccountCode(method: 'cash' | 'upi' | 'card' | 'bank', branchCode: string): string {
+export function paymentAccountCode(method: 'cash' | 'upi' | 'card' | 'bank' | 'exchange' | 'wallet', branchCode: string): string {
   if (method === 'cash') return `CASH_${branchCode}`;
+  if (method === 'exchange') return 'EXCHANGE';
+  if (method === 'wallet') return 'WALLET';
   return method.toUpperCase();
 }
 

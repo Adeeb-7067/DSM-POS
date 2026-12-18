@@ -1,6 +1,8 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { app } from '../src/app';
+import { AuditLog } from '../src/core/audit';
+import { runNightlyStockCheck } from '../src/jobs/stockCheck';
 import { InventoryBalance } from '../src/modules/inventory/model';
 import { seedDb, tokenFor } from './helpers';
 
@@ -136,5 +138,52 @@ describe('warehouse orders and kits', () => {
     expect(take.body.items[0].qtyChange).toBe(3);
     const after = await InventoryBalance.findOne({ stockItemId, locationId: floor });
     expect(after?.onHand).toBe(countedQty);
+  });
+
+  it('scopes stock value to the chosen branch and refuses another branch', async () => {
+    const seeded = await seedDb();
+    const owner = await tokenFor('owner@dsm.test', 'Owner@123');
+    const manager = await tokenFor('bpl.manager@dsm.test', 'Manager@123');
+    const ownerAuth = { Authorization: `Bearer ${owner}` };
+    const managerAuth = { Authorization: `Bearer ${manager}` };
+    const bhopal = await request(app).get('/api/v1/ops/reports/stock').query({ branchId: seeded.branches.BPL.id }).set(ownerAuth);
+    const all = await request(app).get('/api/v1/ops/reports/stock').set(ownerAuth);
+    const overview = await request(app).get('/api/v1/reports/overview').query({ branchId: seeded.branches.BPL.id }).set(ownerAuth);
+    expect(bhopal.status).toBe(200);
+    expect(bhopal.body.valuePaise).toBe(12_561_780);
+    expect(overview.body.stockValuePaise).toBe(bhopal.body.valuePaise);
+    expect(all.body.valuePaise).toBe(37_685_340);
+    const own = await request(app).get('/api/v1/ops/reports/stock').set(managerAuth);
+    expect(own.status).toBe(200);
+    expect(own.body.valuePaise).toBe(12_561_780);
+    const other = await request(app).get('/api/v1/ops/reports/stock').query({ branchId: seeded.branches.IND.id }).set(managerAuth);
+    expect(other.status).toBe(403);
+
+    const { StockItem } = await import('../src/modules/products/model');
+    await StockItem.updateOne({ companyId: seeded.companyId, sku: 'DSM-DHT22' }, { $set: { minStock: 100_000 } });
+    const low = await request(app).get('/api/v1/reports/overview').query({ branchId: seeded.branches.BPL.id }).set(ownerAuth);
+    expect(low.body.lowStockCount).toBeGreaterThan(0);
+    expect(low.body.lowStock.every((row: { sku: string; branchCode: string }) => row.sku === 'DSM-DHT22' && row.branchCode === 'BPL')).toBe(true);
+  });
+
+  it('records a clean stock check once, then a mismatch after a balance is changed', async () => {
+    const seeded = await seedDb();
+    await runNightlyStockCheck({ force: true });
+    const clean = await AuditLog.find({ companyId: seeded.companyId, action: 'stock_check' });
+    expect(clean).toHaveLength(1);
+    expect((clean[0] as { after?: { mismatches?: number } } | null)).toBeTruthy();
+    const after = clean[0] as unknown as { after: { mismatches: number } };
+    expect(after.after.mismatches).toBe(0);
+
+    await runNightlyStockCheck();
+    expect(await AuditLog.countDocuments({ companyId: seeded.companyId, action: 'stock_check' })).toBe(1);
+
+    await InventoryBalance.updateOne({ companyId: seeded.companyId }, { $inc: { onHand: 4, available: 4 } });
+    await runNightlyStockCheck({ force: true });
+    const found = await AuditLog.find({ companyId: seeded.companyId, action: 'stock_check' }).sort({ createdAt: -1 });
+    const latest = found[0] as unknown as { after: { mismatches: number } };
+    expect(latest.after.mismatches).toBeGreaterThan(0);
+
+    await expect(runNightlyStockCheck({ force: true, check: async () => { throw new Error('disk'); } })).resolves.toBeUndefined();
   });
 });

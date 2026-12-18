@@ -38,6 +38,10 @@ const billSchema = z.object({
   couponCode: z.string().trim().max(40).optional(),
   salesperson: z.string().trim().max(80).optional(),
   note: z.string().trim().max(300).optional(),
+  approval: z.object({
+    pin: z.string().regex(/^\d{4,6}$/),
+    reason: z.string().trim().min(3).max(200),
+  }).optional(),
 });
 
 async function createBill(req: Request, res: Response): Promise<void> {

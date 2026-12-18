@@ -170,6 +170,9 @@ function ProductPanel({ product, item }: { product: ProductRow; item: StockItem 
   const [src, setSrc] = useState('');
   const [editing, setEditing] = useState(false);
   const [price, setPrice] = useState('');
+  const [mrp, setMrp] = useState('');
+  const [variant, setVariant] = useState({ sku: '', name: '', mrp: '', price: '' });
+  const [variantMsg, setVariantMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [reason, setReason] = useState('Shelf price update');
   const [priceError, setPriceError] = useState<string | null>(null);
   const [kitPartId, setKitPartId] = useState('');
@@ -209,23 +212,44 @@ function ProductPanel({ product, item }: { product: ProductRow; item: StockItem 
   }, [item.sku]);
   const savePrice = useMutation({
     mutationFn: async () => {
-      const sellingPricePaise = parseInrToPaise(price);
-      if (sellingPricePaise == null) throw new ApiError('VALIDATION', 'Enter the new selling price in rupees.', 400);
+      const sellingPricePaise = price.trim() ? parseInrToPaise(price) : undefined;
+      const mrpPaise = mrp.trim() ? parseInrToPaise(mrp) : undefined;
+      if (sellingPricePaise === null || mrpPaise === null) throw new ApiError('VALIDATION', 'Enter prices in rupees, for example 249 or 249.50.', 400);
+      if (sellingPricePaise === undefined && mrpPaise === undefined) throw new ApiError('VALIDATION', 'Enter a new MRP or selling price.', 400);
       return api(`/api/v1/products/stock-items/${item.id}/price`, {
         method: 'PATCH',
-        body: JSON.stringify({ sellingPricePaise, reason }),
+        body: JSON.stringify({ sellingPricePaise, mrpPaise, reason }),
       });
     },
     onSuccess: async () => {
       setPriceError(null);
       setPrice('');
+      setMrp('');
       await client.invalidateQueries({ queryKey: ['products'] });
     },
     onError: (err) => setPriceError(err instanceof ApiError ? err.message : 'Price was not saved.'),
   });
+  const saveVariant = useMutation({
+    mutationFn: async () => {
+      const mrpPaise = parseInrToPaise(variant.mrp);
+      const sellingPricePaise = parseInrToPaise(variant.price);
+      if (!variant.sku.trim()) throw new ApiError('VALIDATION', 'Enter a SKU for the new variant.', 400);
+      if (mrpPaise == null || sellingPricePaise == null) throw new ApiError('VALIDATION', 'Enter MRP and selling price in rupees.', 400);
+      return api(`/api/v1/products/${product.id}/variants`, {
+        method: 'POST',
+        body: JSON.stringify({ sku: variant.sku, variantName: variant.name, mrpPaise, sellingPricePaise }),
+      });
+    },
+    onSuccess: async () => {
+      setVariantMsg({ ok: true, text: `Variant ${variant.sku.trim().toUpperCase()} added.` });
+      setVariant({ sku: '', name: '', mrp: '', price: '' });
+      await client.invalidateQueries({ queryKey: ['products'] });
+    },
+    onError: (err) => setVariantMsg({ ok: false, text: err instanceof ApiError ? err.message : 'Could not add the variant.' }),
+  });
   return (
-    <aside className="surface grid items-start gap-4 p-4 md:grid-cols-[minmax(0,1fr)_240px]">
-      <div>
+    <aside className="surface flex flex-wrap items-start gap-4 p-4">
+      <div className="min-w-[16rem] flex-1">
         {product.imageUrl ? <img src={product.imageUrl} alt={product.name} className="mb-3 h-28 w-28 rounded-xl object-cover" /> : null}
         <div className="flex items-start justify-between gap-2">
           <div>
@@ -247,10 +271,27 @@ function ProductPanel({ product, item }: { product: ProductRow; item: StockItem 
         </dl>
         {can(user, 'product.product.manage') ? (
           <div className="mt-4 grid max-w-md gap-2">
-            <input className="w-full rounded-lg border border-line px-3 py-2 text-sm" placeholder="New selling price ₹" value={price} onChange={(event) => setPrice(event.target.value)} />
-            <input className="w-full rounded-lg border border-line px-3 py-2 text-sm" value={reason} onChange={(event) => setReason(event.target.value)} />
+            <div className="grid grid-cols-2 gap-2">
+              <input className="w-full rounded-lg border border-line px-3 py-2 text-sm" aria-label="New MRP" placeholder="New MRP ₹" value={mrp} onChange={(event) => setMrp(event.target.value)} />
+              <input className="w-full rounded-lg border border-line px-3 py-2 text-sm" aria-label="New selling price" placeholder="New selling price ₹" value={price} onChange={(event) => setPrice(event.target.value)} />
+            </div>
+            <input className="w-full rounded-lg border border-line px-3 py-2 text-sm" aria-label="Reason for price change" value={reason} onChange={(event) => setReason(event.target.value)} />
             {priceError ? <p className="text-sm text-red-700">{priceError}</p> : null}
             <Button variant="ghost" className="w-full" onClick={() => savePrice.mutate()} disabled={savePrice.isPending}>Update price</Button>
+            <form
+              className="mt-2 rounded-xl border border-line p-3"
+              onSubmit={(event) => { event.preventDefault(); setVariantMsg(null); saveVariant.mutate(); }}
+            >
+              <p className="mb-2 text-sm font-semibold">Add a variant of {product.name}</p>
+              <div className="grid grid-cols-2 gap-2">
+                <input className="rounded-lg border border-line px-2 py-2 text-sm" aria-label="Variant SKU" placeholder="SKU" value={variant.sku} onChange={(event) => setVariant({ ...variant, sku: event.target.value })} />
+                <input className="rounded-lg border border-line px-2 py-2 text-sm" aria-label="Variant name" placeholder="Variant, e.g. Blue / 10k" value={variant.name} onChange={(event) => setVariant({ ...variant, name: event.target.value })} />
+                <input className="rounded-lg border border-line px-2 py-2 text-sm" aria-label="Variant MRP" placeholder="MRP ₹" value={variant.mrp} onChange={(event) => setVariant({ ...variant, mrp: event.target.value })} />
+                <input className="rounded-lg border border-line px-2 py-2 text-sm" aria-label="Variant selling price" placeholder="Selling price ₹" value={variant.price} onChange={(event) => setVariant({ ...variant, price: event.target.value })} />
+              </div>
+              <Button type="submit" variant="ghost" className="mt-2 w-full" disabled={saveVariant.isPending}>Add variant</Button>
+              {variantMsg ? <p className={`mt-2 text-sm ${variantMsg.ok ? 'text-emerald-700' : 'text-red-700'}`} role="status">{variantMsg.text}</p> : null}
+            </form>
             <div className="mt-2 rounded-xl border border-line p-3">
               <p className="mb-2 text-sm font-semibold">Kit BOM (optional)</p>
               {kitParts.map((part) => (
@@ -290,7 +331,7 @@ function ProductPanel({ product, item }: { product: ProductRow; item: StockItem 
         ) : null}
         {editing ? <ProductEdit product={product} onClose={() => setEditing(false)} /> : null}
       </div>
-      <div id="product-label" className="surface p-4 text-center">
+      <div id="product-label" className="surface w-[240px] shrink-0 p-4 text-center">
         <p className="text-sm font-bold leading-tight">{product.name}</p>
         <p className="mt-1 font-mono text-xs text-slate-500">{item.sku}</p>
         {src ? <img src={src} alt={`QR for ${item.sku}`} className="mx-auto mt-3 h-44 w-44 bg-white [image-rendering:pixelated]" /> : <div className="mx-auto mt-3 h-44 w-44 animate-pulse rounded bg-slate-100" />}
@@ -340,7 +381,7 @@ function ProductEdit({ product, onClose }: { product: ProductRow; onClose: () =>
           mpn: form.mpn,
           description: form.description,
           imageUrl: form.imageUrl,
-          wholesalePaise: Math.round(Number(form.wholesale || '0') * 100),
+          wholesalePaise: parseInrToPaise(form.wholesale || '0') ?? 0,
           discountPercent: Number(form.discount || '0'),
           barcodeType: form.barcodeType,
           validUntil: form.validUntil,

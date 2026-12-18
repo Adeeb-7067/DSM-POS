@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { formatInrFromPaise, parseInrToPaise } from '../../source-of-truth/src/money';
 import { buildGstin, validateGstin } from '../src/core/gstin';
 import { financialYearLabel, istDate } from '../src/core/time';
-import { formatGstNumber } from '../src/core/counters';
+import { formatDocNumber, formatGstNumber } from '../src/core/counters';
 
 describe('money', () => {
   it('formats paise in Indian grouping', () => {
@@ -50,5 +50,7 @@ describe('document numbers', () => {
     expect(formatGstNumber('BPL', '26-27', 123)).toBe('BPL/26-27/000123');
     expect(formatGstNumber('BPL', '26-27', 123).length).toBe(16);
     expect(formatGstNumber('ABCD', '26-27', 12).length).toBeLessThanOrEqual(16);
+    expect(formatDocNumber('CN', 'BPL', '26-27', 7)).toBe('CN-BPL/2627/0007');
+    expect(formatDocNumber('GRN', 'BPL', '26-27', 7)).toBe('GRN-BPL/2627/0007');
   });
 });

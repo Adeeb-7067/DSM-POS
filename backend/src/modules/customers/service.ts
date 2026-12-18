@@ -1,3 +1,4 @@
+import type { ClientSession } from 'mongoose';
 import { AppError } from '../../core/errors';
 import { validateGstin, GST_STATES } from '../../core/gstin';
 import type { Actor } from '../../core/types';
@@ -26,8 +27,9 @@ export async function findByPhone(actor: Actor, phone: string) {
 export async function upsertByPhone(
   actor: Actor,
   input: { phone: string; name?: string; gstin?: string },
+  session?: ClientSession,
 ): Promise<CustomerDoc> {
-  const existing = await Customer.findOne({ companyId: actor.companyId, phone: input.phone });
+  const existing = await Customer.findOne({ companyId: actor.companyId, phone: input.phone }).session(session ?? null);
   if (existing) return existing;
   let gstin = '';
   let stateCode = '';
@@ -39,13 +41,13 @@ export async function upsertByPhone(
     {
       companyId: actor.companyId,
       type: gstin ? 'business' : 'individual',
-      name: input.name?.trim() || input.phone,
+      name: input.name?.trim() || 'Unnamed customer',
       phone: input.phone,
       gstin,
       stateCode,
       createdBy: actor.id,
     },
-  ]);
+  ], { session });
   if (!doc) throw new AppError('INTERNAL', 'Could not save the customer.', 500);
   return doc;
 }

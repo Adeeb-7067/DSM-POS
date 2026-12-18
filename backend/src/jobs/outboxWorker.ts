@@ -9,6 +9,7 @@ export function registerOutboxHandler(type: string, handler: OutboxHandler): voi
 
 export function startOutboxWorker(): () => void {
   const timer = setInterval(() => {
+    if (Object.keys(handlers).length === 0) return;
     processOutbox(handlers).catch((err: unknown) => {
       logger.error({ err }, 'outbox worker failed');
     });

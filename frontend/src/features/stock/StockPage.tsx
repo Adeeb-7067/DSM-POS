@@ -10,6 +10,7 @@ import { PageHeader } from '../../components/PageHeader';
 import { FilterBar, FilterChip, KpiCard, KpiGrid } from '../../components/Surface';
 import { ApiError, api, type BranchCard } from '../../lib/api';
 import { can } from '../../lib/permissions';
+import { labelOf } from '../../lib/format';
 import { useAuth } from '../../app/AuthContext';
 
 interface Balance {
@@ -265,7 +266,7 @@ export function StockPage() {
               {(movements.data?.items ?? []).map((move) => (
                 <li key={move.id} className="text-sm">
                   <p className="font-medium">{names.get(move.stockItemId)?.sku ?? 'SKU'} · {move.qtyChange > 0 ? '+' : ''}{move.qtyChange}</p>
-                  <p className="text-xs text-mute">{move.movementType} {move.refNumber}</p>
+                  <p className="text-xs text-mute">{labelOf(move.movementType)} {move.refNumber}</p>
                 </li>
               ))}
             </ul>

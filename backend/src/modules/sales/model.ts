@@ -35,6 +35,8 @@ const invoiceSchema = new mongoose.Schema(
   { timestamps: true },
 );
 invoiceSchema.index({ seriesKey: 1, number: 1 }, { unique: true });
+invoiceSchema.index({ companyId: 1, gstin: 1, createdAt: -1 });
+invoiceSchema.index({ companyId: 1, branchId: 1, createdAt: -1 });
 
 export interface InvoiceLine {
   stockItemId: string;
@@ -72,10 +74,11 @@ export interface InvoiceDoc {
   cgstPaise: number;
   sgstPaise: number;
   igstPaise: number;
+  shippingPaise?: number;
   roundOffPaise: number;
   totalPaise: number;
   amountPaidPaise: number;
-  payments: Array<{ method: string; amountPaise: number; reference?: string }>;
+  payments: Array<{ method: string; amountPaise: number; reference?: string; paidAt?: string; collectedBy?: string }>;
   status: string;
   balancePaise: number;
   createdAt?: Date;

@@ -1,5 +1,47 @@
 import mongoose from 'mongoose';
 
+export interface CompanySettings {
+  phone: string;
+  email: string;
+  invoicePrefix: string;
+  paymentTerms: string;
+  invoiceNotes: string;
+  bankDetails: string;
+  termsAndConditions: string;
+  printStyle: 'standard' | 'compact';
+  allowAssignSalesperson: boolean;
+  defaultShippingPaise: number;
+}
+
+export const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
+  phone: '',
+  email: '',
+  invoicePrefix: '',
+  paymentTerms: 'Payment On Receipt',
+  invoiceNotes: 'Looking forward for your business.',
+  bankDetails: '',
+  termsAndConditions: '',
+  printStyle: 'standard',
+  allowAssignSalesperson: true,
+  defaultShippingPaise: 0,
+};
+
+const companySettingsSchema = new mongoose.Schema(
+  {
+    phone: { type: String, default: '' },
+    email: { type: String, default: '' },
+    invoicePrefix: { type: String, default: '' },
+    paymentTerms: { type: String, default: DEFAULT_COMPANY_SETTINGS.paymentTerms },
+    invoiceNotes: { type: String, default: DEFAULT_COMPANY_SETTINGS.invoiceNotes },
+    bankDetails: { type: String, default: '' },
+    termsAndConditions: { type: String, default: '' },
+    printStyle: { type: String, enum: ['standard', 'compact'], default: 'standard' },
+    allowAssignSalesperson: { type: Boolean, default: true },
+    defaultShippingPaise: { type: Number, default: 0 },
+  },
+  { _id: false },
+);
+
 const companySchema = new mongoose.Schema(
   {
     name: { type: String, required: true },
@@ -8,6 +50,7 @@ const companySchema = new mongoose.Schema(
     timezone: { type: String, required: true, default: 'Asia/Kolkata' },
     fyStartMonth: { type: Number, required: true, default: 4 },
     logoUrl: { type: String, default: '' },
+    settings: { type: companySettingsSchema, default: () => ({ ...DEFAULT_COMPANY_SETTINGS }) },
     status: { type: String, enum: ['active'], default: 'active' },
     version: { type: Number, default: 1 },
   },
@@ -63,6 +106,7 @@ export interface CompanyDoc {
   timezone: string;
   fyStartMonth: number;
   logoUrl?: string;
+  settings?: Partial<CompanySettings>;
   status: 'active';
   version: number;
 }

@@ -30,6 +30,20 @@ export function financialYearLabel(date = new Date()): string {
   return `${String(start).slice(2)}-${String(start + 1).slice(2)}`;
 }
 
+/** Midnight IST for a `YYYY-MM-DD` day. Null when the text is not that calendar day. */
+export function istMidnight(day: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const dayOfMonth = Number(match[3]);
+  if (month < 1 || month > 12 || dayOfMonth < 1 || dayOfMonth > 31) return null;
+  const instant = new Date(Date.UTC(year, month - 1, dayOfMonth, 0, 0, 0) - 5.5 * 60 * 60 * 1000);
+  const check = istDate(instant);
+  if (check.year !== year || check.month !== month || check.day !== dayOfMonth) return null;
+  return instant;
+}
+
 /** Midnight at the start of an IST day, as a UTC instant. offsetDays 0 is today, -1 is yesterday. */
 export function istDayStart(offsetDays = 0): Date {
   const today = istDate();

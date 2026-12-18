@@ -61,6 +61,8 @@ const creditNoteSchema = new mongoose.Schema(
     sgstPaise: { type: Number, required: true },
     igstPaise: { type: Number, required: true },
     totalPaise: { type: Number, required: true },
+    refundMethod: { type: String, default: 'cash' },
+    refundCashPaise: { type: Number, default: 0 },
     reason: { type: String, required: true },
     createdBy: { type: mongoose.Schema.Types.ObjectId, required: true },
   },

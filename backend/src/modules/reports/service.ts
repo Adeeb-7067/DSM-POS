@@ -1,7 +1,8 @@
 import type { Actor } from '../../core/types';
-import { istDayStart } from '../../core/time';
+import { IST_TIMEZONE, istDayStart } from '../../core/time';
 import { recentMovements } from '../inventory/service';
 import { InventoryBalance, ItemCost } from '../inventory/model';
+import { CreditNote } from '../operations/model';
 import { Branch } from '../organization/model';
 import { Product, StockItem } from '../products/model';
 import { invoicesBetween } from '../sales/service';
@@ -35,6 +36,22 @@ export async function overview(actor: Actor) {
   const chartStart = istDayStart(-13);
   const tomorrow = new Date(todayStart.getTime() + 86_400_000);
   const invoices = await invoicesBetween(actor, chartStart, tomorrow);
+  const noteFilter: Record<string, unknown> = { companyId: actor.companyId, createdAt: { $gte: chartStart, $lt: tomorrow } };
+  if (actor.branchIds !== 'all') noteFilter.branchId = { $in: actor.branchIds };
+  const notes = (await CreditNote.find(noteFilter).select('branchId totalPaise refundMethod refundCashPaise createdAt').lean()) as unknown as Array<{
+    branchId: unknown;
+    totalPaise: number;
+    refundMethod?: string;
+    refundCashPaise?: number;
+    createdAt?: Date;
+  }>;
+  const returnsBetween = (from: number, to: number, branchId?: string) =>
+    notes
+      .filter((note) => {
+        const at = note.createdAt?.getTime() ?? 0;
+        return at >= from && at < to && (!branchId || String(note.branchId) === branchId);
+      })
+      .reduce((sum, note) => sum + note.totalPaise, 0);
   const today = invoices.filter((row) => (row.createdAt?.getTime() ?? 0) >= todayStart.getTime());
   const yesterday = invoices.filter((row) => {
     const at = row.createdAt?.getTime() ?? 0;
@@ -47,7 +64,7 @@ export async function overview(actor: Actor) {
 
   const salesByBranch = branches.map((branch) => {
     const rows = today.filter((invoice) => String(invoice.branchId) === String(branch._id));
-    return { code: branch.code, name: branch.name, totalPaise: sumSales(rows), invoices: rows.length };
+    return { code: branch.code, name: branch.name, totalPaise: sumSales(rows) - returnsBetween(todayStart.getTime(), tomorrow.getTime(), String(branch._id)), invoices: rows.length };
   });
   const branchTotal = salesByBranch.reduce((sum, row) => sum + row.totalPaise, 0);
 
@@ -59,29 +76,31 @@ export async function overview(actor: Actor) {
         const at = row.createdAt?.getTime() ?? 0;
         return at >= start.getTime() && at < end;
       })
-      .reduce((sum, row) => sum + row.totalPaise, 0);
-    const label = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' }).format(start);
+      .reduce((sum, row) => sum + row.totalPaise, 0) - returnsBetween(start.getTime(), end);
+    const label = new Intl.DateTimeFormat('en-IN', { timeZone: IST_TIMEZONE, day: 'numeric', month: 'short' }).format(start);
     return { label, totalPaise };
   });
 
-  const balanceFilter: Record<string, unknown> = { companyId: actor.companyId };
-  if (actor.branchIds !== 'all') balanceFilter.branchId = { $in: actor.branchIds };
-  const balances = await InventoryBalance.find(balanceFilter);
-  const costs = await ItemCost.find({ companyId: actor.companyId });
+  const scopeFilter: Record<string, unknown> = { companyId: actor.companyId };
+  if (actor.branchIds !== 'all') scopeFilter.branchId = { $in: actor.branchIds };
+  const balances = await InventoryBalance.find(scopeFilter).select('stockItemId branchId onHand available').lean();
+  const costs = await ItemCost.find(scopeFilter).select('stockItemId branchId wacPaise').lean();
   const costKey = new Map(costs.map((row) => [`${String(row.stockItemId)}:${String(row.branchId)}`, row.wacPaise]));
   let stockValuePaise = 0;
+  const balancesByItem = new Map<string, typeof balances>();
   for (const balance of balances) {
     const wac = costKey.get(`${String(balance.stockItemId)}:${String(balance.branchId)}`) ?? 0;
     stockValuePaise += balance.onHand * wac;
+    const key = String(balance.stockItemId);
+    balancesByItem.set(key, [...(balancesByItem.get(key) ?? []), balance]);
   }
 
-  const items = await StockItem.find({ companyId: actor.companyId, status: 'active' });
-  const products = await Product.find({ companyId: actor.companyId });
+  const items = await StockItem.find({ companyId: actor.companyId, status: 'active' }).select('productId sku variantName minStock').lean();
+  const products = await Product.find({ companyId: actor.companyId }).select('name').lean();
   const productName = new Map(products.map((product) => [String(product._id), product.name]));
   const lowStock = [];
   for (const item of items) {
-    const rows = balances.filter((balance) => String(balance.stockItemId) === String(item._id));
-    for (const row of rows) {
+    for (const row of balancesByItem.get(String(item._id)) ?? []) {
       if (row.available <= item.minStock) {
         const branch = branchName.get(String(row.branchId));
         lowStock.push({
@@ -101,14 +120,18 @@ export async function overview(actor: Actor) {
   const cashPaise = today.reduce((sum, invoice) => {
     const payments = invoice.payments ?? [];
     return sum + payments.filter((payment) => payment.method === 'cash').reduce((inner, payment) => inner + payment.amountPaise, 0);
-  }, 0);
-  const todaySales = sumSales(today);
-  const yesterdaySales = sumSales(yesterday);
+  }, 0) - notes
+    .filter((note) => (note.createdAt?.getTime() ?? 0) >= todayStart.getTime() && note.refundMethod === 'cash')
+    .reduce((sum, note) => sum + (note.refundCashPaise ?? 0), 0);
+  const todayReturns = returnsBetween(todayStart.getTime(), tomorrow.getTime());
+  const todaySales = sumSales(today) - todayReturns;
+  const yesterdaySales = sumSales(yesterday) - returnsBetween(yesterdayStart.getTime(), todayStart.getTime());
   const invoiceCount = today.length;
   const averagePaise = invoiceCount === 0 ? 0 : Math.round(todaySales / invoiceCount);
 
   return {
     todaySalesPaise: todaySales,
+    todayReturnsPaise: todayReturns,
     salesChangePercent: inrChange(todaySales, yesterdaySales),
     invoiceCount,
     invoiceChangePercent: inrChange(invoiceCount, yesterday.length),

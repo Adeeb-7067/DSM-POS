@@ -11,6 +11,8 @@ import {
   Image as ImageIcon,
   LayoutDashboard,
   MapPin,
+  Menu,
+  X,
   Package,
   Receipt,
   Search,
@@ -24,6 +26,7 @@ import {
 import { useAuth } from './AuthContext';
 import { api, type BranchCard } from '../lib/api';
 import { allNavItems, deskNavGroups, groupForPath, visibleNavItems } from '../lib/deskNav';
+import { can } from '../lib/permissions';
 
 interface Desk {
   branchId: string;
@@ -105,6 +108,7 @@ export function Layout() {
   });
   const alerts = useQuery({
     queryKey: ['overview', branchId],
+    enabled: can(user, 'report.report.view'),
     queryFn: () => api<{ lowStockCount: number }>(`/api/v1/reports/overview${branchId ? `?branchId=${branchId}` : ''}`),
   });
   const items = branches.data?.items ?? [];
@@ -152,8 +156,21 @@ export function Layout() {
     .join('')
     .toUpperCase();
 
+  const [navOpen, setNavOpen] = useState(false);
+  const branchOptions = (
+    <>
+      <option value="">{items.length > 1 ? `All branches (${items.length})` : items[0]?.code ?? 'Branch'}</option>
+      {items.map((branch) => (
+        <option key={branch.id} value={branch.id}>
+          {branch.name} ({branch.code})
+        </option>
+      ))}
+    </>
+  );
+
   useEffect(() => {
     setOpenGroup(groupForPath(location.pathname));
+    setNavOpen(false);
   }, [location.pathname]);
 
   useEffect(() => {
@@ -171,13 +188,30 @@ export function Layout() {
   return (
     <DeskContext.Provider value={desk}>
       <div className="flex h-screen text-ink">
-        <aside className="flex h-full w-[248px] shrink-0 flex-col border-r border-white/10 bg-navy text-white">
+        {navOpen ? <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" aria-hidden="true" onClick={() => setNavOpen(false)} /> : null}
+        <aside
+          id="desk-nav"
+          className={`fixed inset-y-0 left-0 z-50 flex h-full w-[248px] shrink-0 flex-col border-r border-white/10 bg-navy text-white transition-transform lg:static lg:translate-x-0 ${navOpen ? 'translate-x-0' : '-translate-x-full'}`}
+        >
+          <button type="button" className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-lg text-slate-300 hover:bg-white/10 lg:hidden" aria-label="Close menu" onClick={() => setNavOpen(false)}>
+            <X size={16} />
+          </button>
           <div className="border-b border-white/10 px-4 py-3">
             <div className="rounded-xl bg-white px-3 py-1.5">
               <img src={company.data?.logoUrl || '/dsm-electro.png'} alt="DSM Electro" className="mx-auto h-9 w-auto object-contain" />
             </div>
             <p className="mt-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">Retail desk</p>
           </div>
+          <label className="block px-3 pt-2 sm:hidden">
+            <span className="sr-only">Branch scope</span>
+            <select
+              className="w-full rounded-lg border border-white/20 bg-navy px-2 py-1.5 text-sm text-white"
+              value={branchId}
+              onChange={(event) => setBranchId(event.target.value)}
+            >
+              {branchOptions}
+            </select>
+          </label>
           <nav className="no-scrollbar min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-2" aria-label="Main">
             {deskNavGroups.map((group) => {
               const links = visibleNavItems(user, group);
@@ -268,7 +302,17 @@ export function Layout() {
           </div>
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="flex h-[64px] items-center gap-3 border-b border-line bg-paper/95 px-5 backdrop-blur">
+          <header className="flex h-[64px] items-center gap-2 border-b border-line bg-paper/95 px-3 backdrop-blur sm:gap-3 sm:px-5">
+            <button
+              type="button"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line bg-white shadow-sm lg:hidden"
+              aria-label="Open menu"
+              aria-controls="desk-nav"
+              aria-expanded={navOpen}
+              onClick={() => setNavOpen(true)}
+            >
+              <Menu size={18} />
+            </button>
             <label className="relative hidden shrink-0 sm:block">
               <MapPin size={14} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-orange" />
               <select
@@ -277,12 +321,7 @@ export function Layout() {
                 onChange={(event) => setBranchId(event.target.value)}
                 aria-label="Branch scope"
               >
-                <option value="">{items.length > 1 ? `All branches (${items.length})` : items[0]?.code ?? 'Branch'}</option>
-                {items.map((branch) => (
-                  <option key={branch.id} value={branch.id}>
-                    {branch.name} ({branch.code})
-                  </option>
-                ))}
+                {branchOptions}
               </select>
             </label>
             <form
@@ -298,9 +337,10 @@ export function Layout() {
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Search SKU, invoice, customer or branch..."
-                className="w-full rounded-full border border-line bg-white py-2.5 pl-10 pr-16 text-sm shadow-sm outline-none focus:border-orange"
+                aria-label="Search"
+                className="w-full rounded-full border border-line bg-white py-2.5 pl-10 pr-3 text-sm sm:pr-16 shadow-sm outline-none focus:border-orange"
               />
-              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md border border-line bg-canvas px-1.5 py-0.5 text-[10px] font-semibold text-mute">
+              <span className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-line bg-canvas px-1.5 py-0.5 text-[10px] font-semibold text-mute sm:inline">
                 Ctrl K
               </span>
             </form>
@@ -320,7 +360,7 @@ export function Layout() {
               </span>
             </div>
           </header>
-          <main className="no-scrollbar min-h-0 flex-1 overflow-auto px-5 py-5">
+          <main className="no-scrollbar min-h-0 flex-1 overflow-auto px-3 py-3 sm:px-5 sm:py-5">
             <Outlet />
           </main>
         </div>

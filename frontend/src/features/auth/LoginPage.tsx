@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { loginBodySchema, type LoginBody } from '@shared';
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useForm } from 'react-hook-form';
 import { Navigate } from 'react-router-dom';
 import { Button } from '../../components/Button';
@@ -15,10 +15,15 @@ const demos = [
   { role: 'Accountant', email: 'accounts@dsm.test', password: 'Accounts@123', scope: 'All branches' },
 ];
 
+const DEVICE_KEY = 'dsm.counter.deviceId';
+
 export function LoginPage() {
   const { user, setUser } = useAuth();
   const [formError, setFormError] = useState<string | null>(null);
   const [demoBusy, setDemoBusy] = useState<string | null>(null);
+  const [pinMode, setPinMode] = useState(false);
+  const [deviceId, setDeviceId] = useState(() => localStorage.getItem(DEVICE_KEY) ?? '');
+  const [pin, setPin] = useState('');
   const {
     register,
     handleSubmit,
@@ -45,6 +50,31 @@ export function LoginPage() {
   }
 
   const onSubmit = handleSubmit(signIn);
+
+  async function signInWithPin(event: FormEvent) {
+    event.preventDefault();
+    setFormError(null);
+    const saved = deviceId.trim();
+    if (!saved) {
+      setFormError('Set this counter’s device id once. The Bhopal counter is bpl-counter-1.');
+      return;
+    }
+    if (!/^\d{4,6}$/.test(pin)) {
+      setFormError('Enter the 4-digit PIN.');
+      return;
+    }
+    localStorage.setItem(DEVICE_KEY, saved);
+    try {
+      const result = await api<{ accessToken: string; user: SessionUser }>('/api/v1/auth/pin', {
+        method: 'POST',
+        body: JSON.stringify({ deviceId: saved, pin }),
+      });
+      setAccessToken(result.accessToken);
+      setUser(result.user);
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : 'Could not reach the server. Check that it is running and try again.');
+    }
+  }
 
   return (
     <main className="grid min-h-screen bg-canvas lg:grid-cols-2">
@@ -77,11 +107,35 @@ export function LoginPage() {
         </div>
       </section>
       <section className="flex max-h-screen items-start justify-center overflow-y-auto px-6 py-8">
-        <form onSubmit={onSubmit} className="surface w-full max-w-md p-7" noValidate>
+        <form onSubmit={pinMode ? signInWithPin : onSubmit} className="surface w-full max-w-md p-7" noValidate>
           <img src="/dsm-electro.png" alt="DSM Electro" className="mb-3 h-12 w-auto rounded-xl bg-navy px-2 py-1 object-contain" />
           <h2 className="mt-2 text-2xl font-extrabold text-ink">Sign in</h2>
           <p className="mt-1 text-sm text-mute">Use the email or phone your administrator gave you.</p>
 
+          {pinMode ? (
+            <>
+              <label className="mt-8 block text-sm font-medium" htmlFor="deviceId">This counter</label>
+              <input
+                id="deviceId"
+                className="mt-1 w-full min-h-12 rounded-md border border-line bg-white px-3 text-base"
+                value={deviceId}
+                placeholder="bpl-counter-1"
+                onChange={(event) => setDeviceId(event.target.value)}
+              />
+              <label className="mt-4 block text-sm font-medium" htmlFor="pin">PIN</label>
+              <input
+                id="pin"
+                inputMode="numeric"
+                autoComplete="off"
+                autoFocus
+                className="mt-1 w-full min-h-12 rounded-md border border-line bg-white px-3 text-base tracking-widest"
+                value={pin}
+                onChange={(event) => setPin(event.target.value)}
+              />
+            </>
+          ) : null}
+          {!pinMode ? (
+          <>
           <label className="mt-8 block text-sm font-medium" htmlFor="emailOrPhone">
             Email or phone
           </label>
@@ -105,6 +159,8 @@ export function LoginPage() {
             {...register('password')}
           />
           {errors.password ? <p className="mt-1 text-sm text-danger">{errors.password.message}</p> : null}
+          </>
+          ) : null}
 
           {formError ? (
             <p className="mt-4 text-sm text-danger" role="alert">
@@ -113,8 +169,11 @@ export function LoginPage() {
           ) : null}
 
           <Button type="submit" variant="orange" className="mt-6 w-full" disabled={isSubmitting}>
-            {isSubmitting ? 'Signing in…' : 'Sign in'}
+            {isSubmitting ? 'Signing in…' : pinMode ? 'Sign in with PIN' : 'Sign in'}
           </Button>
+          <button type="button" className="mt-3 w-full text-sm font-semibold text-orangeDark" onClick={() => { setPinMode((value) => !value); setFormError(null); }}>
+            {pinMode ? 'Use email and password' : 'Cashier PIN on this counter'}
+          </button>
           <div className="mt-6 border-t border-line pt-4">
             <p className="text-sm font-semibold text-ink">Demo accounts</p>
             <p className="mt-1 text-xs text-mute">Click a role to fill it and sign in.</p>
@@ -145,7 +204,7 @@ export function LoginPage() {
               ))}
             </ul>
           </div>
-          <p className="mt-4 text-sm text-ink/60">Counter PIN sign-in arrives with the billing screen.</p>
+          <p className="mt-4 text-sm text-ink/60">A cashier on bpl-counter-1 signs in with PIN 1234.</p>
         </form>
       </section>
     </main>

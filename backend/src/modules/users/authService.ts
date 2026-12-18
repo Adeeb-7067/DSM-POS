@@ -170,6 +170,18 @@ export async function login(
   return issueSession(user, meta, 'login');
 }
 
+/** Confirm a PIN for an approval. Does not open a session. */
+export async function actorForPin(pin: string, companyId: string): Promise<Actor> {
+  const user = await User.findOne({ pinDigest: pinDigest(pin), companyId }).select('+pinHash');
+  if (!user?.pinHash || String(user.companyId) !== companyId) {
+    throw new AppError('INVALID_CREDENTIALS', 'That PIN is not recognised.', 403);
+  }
+  const pinOk = await verifyPassword(pin, user.pinHash);
+  if (!pinOk) throw new AppError('INVALID_CREDENTIALS', 'That PIN is not recognised.', 403);
+  if (user.status === 'suspended') throw new AppError('SUSPENDED', 'This account is suspended. Ask an administrator.', 403);
+  return toActor(user, null);
+}
+
 export async function loginWithPin(
   input: { pin: string; deviceId?: string; registerId?: string },
   meta: RequestMeta,

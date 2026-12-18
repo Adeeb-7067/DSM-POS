@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   Banknote,
@@ -26,11 +26,16 @@ import { PageHeader } from '../../components/PageHeader';
 import { FilterBar, FilterChip, KpiCard, KpiGrid, Surface } from '../../components/Surface';
 import { ApiError, api } from '../../lib/api';
 import { can } from '../../lib/permissions';
+import { formatDay, labelOf } from '../../lib/format';
 import { parseInrToPaise } from '@shared';
 
 interface ProductRow {
   name: string;
   stockItems: Array<{ id: string; sku: string; sellingPricePaise: number }>;
+}
+
+function rupeesText(paise: number) {
+  return (paise / 100).toFixed(2);
 }
 
 function useCatalog() {
@@ -282,7 +287,7 @@ export function TransfersPage() {
                 {row.status === 'in_transit' ? 'In transit' : 'Received'}
               </span>
             </Td>
-            <Td align="right">{row.status === 'in_transit' ? <Button variant="ghost" onClick={() => receive.mutate(row.id)}>Receive</Button> : null}</Td>
+            <Td align="right">{row.status === 'in_transit' ? <Button variant="ghost" disabled={receive.isPending} onClick={() => receive.mutate(row.id)}>Receive</Button> : null}</Td>
           </tr>
         ))}
       </DataTable>
@@ -292,18 +297,28 @@ export function TransfersPage() {
 
 export function ReportsPage() {
   const client = useQueryClient();
-  const sales = useQuery({ queryKey: ['report-sales'], queryFn: () => api<{ days: Array<{ day: string; bills: number; totalPaise: number; taxPaise: number }>; gst: Array<{ rate: number; taxablePaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number }>; dues: Array<{ id: string; number: string; customerName: string; balancePaise: number }>; returns: Array<{ number: string; invoiceNumber: string; totalPaise: number }>; salesPaise: number; returnPaise: number; duePaise: number }>('/api/v1/ops/reports/sales') });
-  const stock = useQuery({ queryKey: ['report-stock'], queryFn: () => api<{ valuePaise: number; items: Array<{ sku: string; name: string; available: number; valuePaise: number; reorder: boolean; reorderQty: number }> }>('/api/v1/ops/reports/stock') });
+  const { branchId } = useDesk();
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const period = new URLSearchParams();
+  if (branchId) period.set('branchId', branchId);
+  if (from) period.set('from', from);
+  if (to) period.set('to', to);
+  const periodQuery = period.toString();
+  const rangeError = from && to && from > to ? 'The from date must be on or before the to date.' : null;
+  const sales = useQuery({ queryKey: ['report-sales', periodQuery], enabled: !rangeError, queryFn: () => api<{ days: Array<{ day: string; bills: number; totalPaise: number; taxPaise: number }>; gst: Array<{ rate: number; taxablePaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number }>; dues: Array<{ id: string; number: string; customerName: string; balancePaise: number }>; returns: Array<{ number: string; invoiceNumber: string; totalPaise: number }>; salesPaise: number; returnPaise: number; netSalesPaise: number; duePaise: number }>(`/api/v1/ops/reports/sales${periodQuery ? `?${periodQuery}` : ''}`) });
+  const reportError = rangeError ?? (sales.error instanceof ApiError ? sales.error.message : sales.error ? 'Could not load the sales report.' : null);
+  const stock = useQuery({ queryKey: ['report-stock', branchId], queryFn: () => api<{ valuePaise: number; items: Array<{ stockItemId: string; sku: string; name: string; available: number; valuePaise: number; reorder: boolean; reorderQty: number }> }>(`/api/v1/ops/reports/stock${branchId ? `?branchId=${branchId}` : ''}`) });
   const [find, setFind] = useState('');
   const [tab, setTab] = useState<'sales' | 'dues' | 'stock' | 'gst'>('sales');
   function download(kind: 'sales' | 'dues' | 'reorder') {
     let rows: string[][];
     if (kind === 'sales') {
-      rows = [['Day', 'Bills', 'Sales paise', 'Tax paise'], ...(sales.data?.days ?? []).map((row) => [row.day, String(row.bills), String(row.totalPaise), String(row.taxPaise)])];
+      rows = [['Day', 'Bills', 'Sales (Rs)', 'Tax (Rs)'], ...(sales.data?.days ?? []).map((row) => [formatDay(row.day), String(row.bills), rupeesText(row.totalPaise), rupeesText(row.taxPaise)])];
     } else if (kind === 'dues') {
-      rows = [['Invoice', 'Customer', 'Balance paise'], ...(sales.data?.dues ?? []).map((row) => [row.number, row.customerName, String(row.balancePaise)])];
+      rows = [['Invoice', 'Customer', 'Balance (Rs)'], ...(sales.data?.dues ?? []).map((row) => [row.number, row.customerName, rupeesText(row.balancePaise)])];
     } else {
-      rows = [['SKU', 'Name', 'Available', 'Reorder qty', 'Value paise'], ...(stock.data?.items ?? []).filter((row) => row.reorder).map((row) => [row.sku, row.name, String(row.available), String(row.reorderQty), String(row.valuePaise)])];
+      rows = [['SKU', 'Name', 'Available', 'Reorder qty', 'Value (Rs)'], ...(stock.data?.items ?? []).filter((row) => row.reorder).map((row) => [row.sku, row.name, String(row.available), String(row.reorderQty), rupeesText(row.valuePaise)])];
     }
     const blob = new Blob([rows.map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(',')).join('\n')], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
@@ -314,6 +329,7 @@ export function ReportsPage() {
     URL.revokeObjectURL(url);
   }
   const reorderItems = (stock.data?.items ?? []).filter((row) => row.reorder);
+  const orderHref = `/orders?${reorderItems.map((row) => `line=${encodeURIComponent(`${row.stockItemId}:${row.reorderQty || 1}`)}`).join('&')}`;
   const dues = (sales.data?.dues ?? []).filter((row) => `${row.number} ${row.customerName}`.toLowerCase().includes(find.toLowerCase()));
   const q = find.trim().toLowerCase();
   return (
@@ -331,7 +347,7 @@ export function ReportsPage() {
         }
       />
       <KpiGrid>
-        <KpiCard tone="orange" icon={<Banknote size={18} />} label="Sales" value={<MoneyText paise={sales.data?.salesPaise ?? 0} />} hint="Report period" />
+        <KpiCard tone="orange" icon={<Banknote size={18} />} label="Net sales" value={<MoneyText paise={sales.data?.netSalesPaise ?? 0} />} hint={`Billed ₹${rupeesText(sales.data?.salesPaise ?? 0)} less returns`} />
         <KpiCard tone="rose" icon={<Receipt size={18} />} label="Returns" value={<MoneyText paise={sales.data?.returnPaise ?? 0} />} hint="Credit notes" />
         <KpiCard tone="amber" icon={<Wallet size={18} />} label="Still due" value={<MoneyText paise={sales.data?.duePaise ?? 0} />} hint={`${sales.data?.dues.length ?? 0} invoices`} />
         <KpiCard tone="sky" icon={<AlertTriangle size={18} />} label="Reorder" value={String(reorderItems.length)} hint="SKUs below min" />
@@ -356,16 +372,19 @@ export function ReportsPage() {
         ))}
       </nav>
       <FilterBar>
+        <input aria-label="From" className="px-3 text-sm" type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
+        <input aria-label="To" className="px-3 text-sm" type="date" value={to} onChange={(event) => setTo(event.target.value)} />
         <input className="min-w-[240px] flex-1 px-3 text-sm" placeholder="Filter days, customers, or stock" value={find} onChange={(event) => setFind(event.target.value)} />
         {tab === 'dues' ? <Link className="rounded-full bg-orange/10 px-3 py-1 text-xs font-bold text-orangeDark" to="/customers">Open customers</Link> : null}
-        {tab === 'stock' ? <Link className="rounded-full bg-orange/10 px-3 py-1 text-xs font-bold text-orangeDark" to="/purchases">Create purchase</Link> : null}
+        {tab === 'stock' ? <Link className="rounded-full bg-orange/10 px-3 py-1 text-xs font-bold text-orangeDark" to={orderHref}>Create purchase</Link> : null}
         <button type="button" className="text-xs font-bold text-mute" onClick={() => void client.invalidateQueries({ queryKey: ['report-sales'] })}>Reload sales</button>
       </FilterBar>
+      {reportError ? <p className="mb-3 text-sm text-red-700" role="alert">{reportError}</p> : null}
       {tab === 'sales' ? (
         <div className="grid gap-4 xl:grid-cols-2">
           <Panel title="Sales by day">
             {(sales.data?.days ?? []).filter((row) => !q || row.day.includes(q)).map((row) => (
-              <p key={row.day} className="flex justify-between border-t border-line py-2 text-sm"><span>{row.day} · {row.bills} bills</span><MoneyText paise={row.totalPaise} /></p>
+              <p key={row.day} className="flex justify-between border-t border-line py-2 text-sm"><span>{formatDay(row.day)} · {row.bills} bills</span><MoneyText paise={row.totalPaise} /></p>
             ))}
             {sales.data && sales.data.days.length === 0 ? <p className="py-3 text-sm text-mute">No sales in this list yet.</p> : null}
           </Panel>
@@ -402,7 +421,7 @@ export function ReportsPage() {
         <Surface>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <p className="font-semibold">On-hand value <MoneyText paise={stock.data?.valuePaise ?? 0} /> · {reorderItems.length} need reorder</p>
-            <Link to="/purchases"><Button variant="orange">Start purchase order</Button></Link>
+            <Link to={orderHref}><Button variant="orange">Start purchase order</Button></Link>
           </div>
           {reorderItems.filter((row) => !q || `${row.name} ${row.sku}`.toLowerCase().includes(q)).slice(0, 40).map((row) => (
             <div key={row.sku} className="flex flex-wrap items-center justify-between gap-2 border-t border-line py-3 text-sm">
@@ -585,7 +604,7 @@ export function StaffPage() {
                 row.roles.map((role) => role.name).join(', ') || '—'
               )}
             </Td>
-            <Td className="capitalize">{row.status}</Td>
+            <Td>{labelOf(row.status)}</Td>
             <Td>
               {canManage && row.id !== user?.id ? (
                 <button
@@ -667,44 +686,87 @@ export function InvoiceDetailPage() {
     queryFn: () => api<{
       id: string; number: string; branchName: string; gstin: string; customerName: string; customerPhone: string; customerGstin: string;
       lines: Array<{ stockItemId: string; name: string; sku: string; hsn: string; qty: number; returnedQty?: number; taxablePaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number; lineTotalPaise: number; gstRate: number }>;
-      taxablePaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number; roundOffPaise: number; totalPaise: number; balancePaise: number; status: string; createdAt?: string;
+      taxablePaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number; shippingPaise?: number; roundOffPaise: number; totalPaise: number; balancePaise: number; status: string; createdAt?: string;
+      amountPaidPaise?: number;
+      payments?: Array<{ method: string; amountPaise: number; paidAt?: string }>;
+      creditNotes?: Array<{ id: string; number: string; totalPaise: number; refundMethod: string; refundCashPaise: number }>;
     }>(path),
   });
+  const company = useQuery({
+    queryKey: ['company'],
+    queryFn: () => api<{ settings: { paymentTerms: string; invoiceNotes: string; bankDetails: string; termsAndConditions: string } }>('/api/v1/company'),
+  });
+  const footer = company.data?.settings;
   const [reason, setReason] = useState('Customer return');
   const [qty, setQty] = useState<Record<string, string>>({});
   const [collect, setCollect] = useState('');
-  const [collectMethod, setCollectMethod] = useState<'cash' | 'upi' | 'card'>('cash');
+  const [collectMethod, setCollectMethod] = useState<'cash' | 'upi' | 'card' | 'wallet'>('cash');
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const data = invoice.data;
 
   const doReturn = useMutation({
-    mutationFn: () => api('/api/v1/ops/returns', {
-      method: 'POST',
-      body: JSON.stringify({
-        invoiceId: id,
-        reason,
-        lines: (data?.lines ?? []).flatMap((line) => {
-          const count = Number(qty[line.stockItemId] || '0');
-          return count > 0 ? [{ stockItemId: line.stockItemId, qty: count }] : [];
-        }),
-      }),
-    }),
-    onSuccess: async () => { setError(null); await client.invalidateQueries({ queryKey: ['invoice', id] }); },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'The return was not saved.'),
+    mutationFn: () => {
+      const lines = [];
+      for (const line of data?.lines ?? []) {
+        const raw = (qty[line.stockItemId] ?? '').trim();
+        if (!raw) continue;
+        if (!/^\d+$/.test(raw)) throw new ApiError('VALIDATION', `Return quantity for ${line.name} must be a whole number.`, 400);
+        const count = Number(raw);
+        if (count > 0) lines.push({ stockItemId: line.stockItemId, qty: count });
+      }
+      if (lines.length === 0) throw new ApiError('VALIDATION', 'Enter how many of each item are coming back.', 400);
+      return api<{ number: string; totalPaise: number; refundCashPaise: number }>('/api/v1/ops/returns', {
+        method: 'POST',
+        body: JSON.stringify({ invoiceId: id, reason, lines }),
+      });
+    },
+    onSuccess: async (note) => {
+      setError(null);
+      setQty({});
+      setNotice(`Return saved as credit note ${note.number} for ₹${(note.totalPaise / 100).toFixed(2)}.${note.refundCashPaise ? ` Refund ₹${(note.refundCashPaise / 100).toFixed(2)} to the customer.` : ''}`);
+      await client.invalidateQueries({ queryKey: ['invoice', id] });
+    },
+    onError: (err) => { setNotice(null); setError(err instanceof ApiError ? err.message : 'The return was not saved.'); },
   });
   const doCollect = useMutation({
     mutationFn: () => {
       const amountPaise = parseInrToPaise(collect);
-      if (amountPaise == null) throw new ApiError('VALIDATION', 'Enter the amount received.', 400);
-      return api(`/api/v1/ops/invoices/${id}/collect`, { method: 'POST', body: JSON.stringify({ method: collectMethod, amountPaise }) });
+      if (amountPaise == null || amountPaise < 1) throw new ApiError('VALIDATION', 'Enter the amount received in rupees, with at most 2 decimals.', 400);
+      return api(`/api/v1/ops/invoices/${id}/collect`, { method: 'POST', body: JSON.stringify({ method: collectMethod, amountPaise }) }).then(() => amountPaise);
     },
-    onSuccess: async () => { setError(null); setCollect(''); await client.invalidateQueries({ queryKey: ['invoice', id] }); },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'The collection was not saved.'),
+    onSuccess: async (amountPaise) => {
+      setError(null);
+      setCollect('');
+      setNotice(`Recorded ₹${(amountPaise / 100).toFixed(2)} by ${labelOf(collectMethod)}.`);
+      await client.invalidateQueries({ queryKey: ['invoice', id] });
+    },
+    onError: (err) => { setNotice(null); setError(err instanceof ApiError ? err.message : 'The collection was not saved.'); },
   });
+  const doCancel = useMutation({
+    mutationFn: (cancelReason: string) => api(`/api/v1/desk/invoices/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason: cancelReason }) }),
+    onSuccess: async () => { setError(null); setNotice('Invoice cancelled. Stock is back on the shelf and the books are reversed.'); await client.invalidateQueries({ queryKey: ['invoice', id] }); },
+    onError: (err) => { setNotice(null); setError(err instanceof ApiError ? err.message : 'Could not cancel this invoice.'); },
+  });
+  const askCancel = () => {
+    if (!data) return;
+    const paid = data.amountPaidPaise ?? 0;
+    const refund = paid > 0 ? ` ₹${(paid / 100).toFixed(2)} already paid must be refunded to the customer.` : '';
+    const cancelReason = window.prompt(`Cancel invoice ${data.number}?${refund}\n\nType the reason (at least 3 characters):`);
+    if (cancelReason == null) return;
+    if (cancelReason.trim().length < 3) { setError('Give a reason of at least 3 characters to cancel this invoice.'); return; }
+    doCancel.mutate(cancelReason.trim());
+  };
 
   if (invoice.isLoading) return <p className="text-sm text-ink/50">Loading invoice…</p>;
   if (!data) return <p className="text-sm text-red-700">{invoice.error instanceof ApiError ? invoice.error.message : 'This invoice could not be opened.'}</p>;
   const taxPaise = data.cgstPaise + data.sgstPaise + data.igstPaise;
+  const notes = data.creditNotes ?? [];
+  const returnedPaise = notes.reduce((sum, note) => sum + note.totalPaise, 0);
+  const refundedPaise = notes.reduce((sum, note) => sum + note.refundCashPaise, 0);
+  const fullyReturned = data.lines.every((line) => (line.returnedQty ?? 0) >= line.qty);
+  const hasReturn = data.lines.some((line) => (line.returnedQty ?? 0) > 0);
+  const statusText = data.status === 'cancelled' ? 'Cancelled' : fullyReturned ? 'Fully returned' : hasReturn ? `${labelOf(data.status)}, part returned` : labelOf(data.status);
   return (
     <div>
       <button type="button" className="mb-3 text-sm font-semibold text-orange" onClick={() => navigate('/invoices')}>Back to invoices</button>
@@ -712,7 +774,7 @@ export function InvoiceDetailPage() {
         <KpiCard tone="orange" icon={<Banknote size={18} />} label="Total" value={<MoneyText paise={data.totalPaise} />} hint={data.number} />
         <KpiCard tone="sky" icon={<Receipt size={18} />} label="Taxable" value={<MoneyText paise={data.taxablePaise} />} hint="Before GST" />
         <KpiCard tone="navy" icon={<FileText size={18} />} label="Tax" value={<MoneyText paise={taxPaise} />} hint="CGST + SGST + IGST" />
-        <KpiCard tone={data.balancePaise > 0 ? 'rose' : 'emerald'} icon={<Wallet size={18} />} label="Due" value={<MoneyText paise={data.balancePaise} />} hint={data.status} />
+        <KpiCard tone={data.balancePaise > 0 ? 'rose' : 'emerald'} icon={<Wallet size={18} />} label="Due" value={<MoneyText paise={data.balancePaise} />} hint={statusText} />
       </KpiGrid>
       <div id="invoice-print" className="rounded-2xl border border-line bg-white p-6">
         <div className="flex justify-between gap-4">
@@ -746,10 +808,37 @@ export function InvoiceDetailPage() {
           {data.cgstPaise ? <p className="flex justify-between"><span>CGST</span><MoneyText paise={data.cgstPaise} /></p> : null}
           {data.sgstPaise ? <p className="flex justify-between"><span>SGST</span><MoneyText paise={data.sgstPaise} /></p> : null}
           {data.igstPaise ? <p className="flex justify-between"><span>IGST</span><MoneyText paise={data.igstPaise} /></p> : null}
+          {data.shippingPaise ? <p className="flex justify-between"><span>Shipping</span><MoneyText paise={data.shippingPaise} /></p> : null}
           <p className="flex justify-between"><span>Round off</span><MoneyText paise={data.roundOffPaise} /></p>
           <p className="flex justify-between text-base font-bold"><span>Total</span><MoneyText paise={data.totalPaise} /></p>
+          {(data.payments ?? []).map((payment, index) => (
+            <p key={`${payment.method}-${index}`} className="flex justify-between text-ink/70">
+              <span>Paid by {labelOf(payment.method)}{payment.paidAt ? ` · ${formatDay(payment.paidAt)}` : ''}</span>
+              <MoneyText paise={payment.amountPaise} />
+            </p>
+          ))}
+          {returnedPaise ? <p className="flex justify-between text-red-700"><span>Returned</span><span>−<MoneyText paise={returnedPaise} /></span></p> : null}
+          {refundedPaise ? <p className="flex justify-between text-red-700"><span>Refunded</span><MoneyText paise={refundedPaise} /></p> : null}
+          {returnedPaise ? <p className="flex justify-between font-semibold"><span>Net after returns</span><MoneyText paise={data.totalPaise - returnedPaise} /></p> : null}
           <p className="flex justify-between"><span>Due</span><MoneyText paise={data.balancePaise} /></p>
         </div>
+        {notes.length ? (
+          <div className="mt-3 text-xs text-ink/70">
+            {notes.map((note) => (
+              <p key={note.id}>Credit note {note.number}: <MoneyText paise={note.totalPaise} />{note.refundCashPaise ? <> · refunded <MoneyText paise={note.refundCashPaise} /> by {labelOf(note.refundMethod)}</> : null}</p>
+            ))}
+          </div>
+        ) : null}
+        {footer ? (
+          <div className="mt-6 grid gap-4 border-t border-line pt-4 text-xs text-ink/70 sm:grid-cols-3">
+            <div>
+              {footer.paymentTerms ? <p><span className="font-semibold">Terms:</span> {footer.paymentTerms}</p> : null}
+              {footer.invoiceNotes ? <p className="mt-1">{footer.invoiceNotes}</p> : null}
+            </div>
+            {footer.bankDetails ? <div><p className="font-semibold">Bank details</p><p className="whitespace-pre-line">{footer.bankDetails}</p></div> : null}
+            {footer.termsAndConditions ? <div><p className="font-semibold">Terms &amp; conditions</p><p className="whitespace-pre-line">{footer.termsAndConditions}</p></div> : null}
+          </div>
+        ) : null}
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
         <Button variant="orange" onClick={() => window.print()}>Print invoice</Button>
@@ -766,33 +855,38 @@ export function InvoiceDetailPage() {
         }}>E-invoice JSON</Button>
         <Button onClick={() => { void api('/api/v1/desk/notices', { method: 'POST', body: JSON.stringify({ channel: 'email', to: data.customerPhone || data.customerName, subject: `Invoice ${data.number}`, body: `Invoice ${data.number} for ${data.customerName}`, refId: data.id }) }).then(() => setError(null)).catch((err: unknown) => setError(err instanceof ApiError ? err.message : 'Could not queue email.')); }}>Email</Button>
         <Button onClick={() => { void api('/api/v1/desk/notices', { method: 'POST', body: JSON.stringify({ channel: 'sms', to: data.customerPhone || data.customerName, subject: `Invoice ${data.number}`, body: `Invoice ${data.number}`, refId: data.id }) }).then(() => setError(null)).catch((err: unknown) => setError(err instanceof ApiError ? err.message : 'Could not queue SMS.')); }}>SMS</Button>
-        {can(user, 'sales.invoice.cancel') && data.status !== 'cancelled' ? <Button variant="danger" onClick={() => { void api(`/api/v1/desk/invoices/${data.id}/cancel`, { method: 'POST', body: JSON.stringify({ reason: 'Cancelled from invoice' }) }).then(() => client.invalidateQueries({ queryKey: ['invoice', id] })).catch((err: unknown) => setError(err instanceof ApiError ? err.message : 'Could not cancel this invoice.')); }}>Cancel invoice</Button> : null}
+        {can(user, 'sales.invoice.cancel') && data.status !== 'cancelled' && !hasReturn ? <Button variant="danger" disabled={doCancel.isPending} onClick={askCancel}>Cancel invoice</Button> : null}
       </div>
-      {error ? <p className="mt-3 text-sm text-red-700">{error}</p> : null}
-      {data.balancePaise > 0 ? (
+      {error ? <p className="mt-3 text-sm text-red-700" role="alert">{error}</p> : null}
+      {notice ? <p className="mt-3 text-sm text-emerald-700" role="status">{notice}</p> : null}
+      {data.balancePaise > 0 && data.status !== 'cancelled' ? (
         <div className="mt-4 flex flex-wrap items-end gap-2 rounded-xl border border-line bg-white p-4">
-          <label className="text-sm font-medium">Amount received (₹)<input className="mt-1 block rounded-lg border border-line px-3 py-2" value={collect} onChange={(event) => setCollect(event.target.value)} /></label>
+          <label className="text-sm font-medium">Amount received (₹)<input className="mt-1 block rounded-lg border border-line px-3 py-2" inputMode="decimal" value={collect} onChange={(event) => setCollect(event.target.value)} /></label>
           <label className="text-sm font-medium">Method
-            <select className="mt-1 block rounded-lg border border-line px-3 py-2" value={collectMethod} onChange={(event) => setCollectMethod(event.target.value as 'cash' | 'upi' | 'card')}>
+            <select className="mt-1 block rounded-lg border border-line px-3 py-2" value={collectMethod} onChange={(event) => setCollectMethod(event.target.value as 'cash' | 'upi' | 'card' | 'wallet')}>
               <option value="cash">Cash</option>
               <option value="upi">UPI</option>
               <option value="card">Card</option>
+              <option value="wallet">Customer wallet</option>
             </select>
           </label>
-          <Button onClick={() => doCollect.mutate()}>Record payment</Button>
+          <Button disabled={doCollect.isPending} onClick={() => doCollect.mutate()}>Record payment</Button>
         </div>
       ) : null}
-      {can(user, 'pos.return.create') ? (
+      {can(user, 'pos.return.create') && data.status !== 'cancelled' && !fullyReturned ? (
         <div className="mt-4 rounded-xl border border-line bg-white p-4">
           <p className="font-semibold">Return items</p>
-          {data.lines.map((line) => (
-            <label key={line.stockItemId} className="mt-2 flex items-center justify-between gap-3 text-sm">
-              <span>{line.name} · sold {line.qty}, returned {line.returnedQty ?? 0}</span>
-              <input className="w-20 rounded-lg border border-line px-2 py-1" value={qty[line.stockItemId] ?? ''} onChange={(event) => setQty({ ...qty, [line.stockItemId]: event.target.value })} placeholder="0" />
-            </label>
-          ))}
-          <input className="mt-3 w-full rounded-lg border border-line px-3 py-2 text-sm" value={reason} onChange={(event) => setReason(event.target.value)} />
-          <Button className="mt-3" variant="danger" onClick={() => doReturn.mutate()}>Save return</Button>
+          {data.lines.map((line) => {
+            const left = line.qty - (line.returnedQty ?? 0);
+            return (
+              <label key={line.stockItemId} className="mt-2 flex items-center justify-between gap-3 text-sm">
+                <span>{line.name} · sold {line.qty}, returned {line.returnedQty ?? 0}</span>
+                {left > 0 ? <input className="w-20 rounded-lg border border-line px-2 py-1" inputMode="numeric" aria-label={`Return quantity for ${line.name}, up to ${left}`} value={qty[line.stockItemId] ?? ''} onChange={(event) => setQty({ ...qty, [line.stockItemId]: event.target.value })} placeholder="0" /> : <span className="text-xs text-ink/45">All returned</span>}
+              </label>
+            );
+          })}
+          <input className="mt-3 w-full rounded-lg border border-line px-3 py-2 text-sm" aria-label="Return reason" value={reason} onChange={(event) => setReason(event.target.value)} />
+          <Button className="mt-3" variant="danger" disabled={doReturn.isPending} onClick={() => doReturn.mutate()}>Save return</Button>
         </div>
       ) : null}
     </div>
@@ -800,7 +894,8 @@ export function InvoiceDetailPage() {
 }
 
 export function SearchPage() {
-  const q = new URLSearchParams(window.location.search).get('q') ?? '';
+  const [params] = useSearchParams();
+  const q = params.get('q') ?? '';
   const result = useQuery({
     queryKey: ['search', q],
     enabled: q.length > 1,

@@ -39,7 +39,7 @@ export function InvoicesPage() {
   );
   const duePaise = items.reduce((sum, row) => sum + (row.balancePaise ?? 0), 0);
   const paidCount = items.filter((row) => row.status === 'paid').length;
-  const totalPaise = items.reduce((sum, row) => sum + row.totalPaise, 0);
+  const totalPaise = items.filter((row) => row.status !== 'cancelled').reduce((sum, row) => sum + row.totalPaise, 0);
 
   return (
     <div>
@@ -51,7 +51,7 @@ export function InvoicesPage() {
       />
       <KpiGrid>
         <KpiCard tone="sky" icon={<Receipt size={18} />} label="Invoices" value={String(items.length)} hint="Loaded in this list" />
-        <KpiCard tone="orange" icon={<IndianRupee size={18} />} label="Listed total" value={<MoneyText paise={totalPaise} />} hint="Sum of visible bills" />
+        <KpiCard tone="orange" icon={<IndianRupee size={18} />} label="Listed total" value={<MoneyText paise={totalPaise} />} hint="Visible bills, not cancelled" />
         <KpiCard tone="emerald" icon={<FileText size={18} />} label="Paid" value={String(paidCount)} hint="Fully settled" />
         <KpiCard tone="rose" icon={<Wallet size={18} />} label="Still due" value={<MoneyText paise={duePaise} />} hint="Open balances" />
       </KpiGrid>

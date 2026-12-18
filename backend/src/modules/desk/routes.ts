@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { asyncHandler, requireActor, validate } from '../../core/http';
 import { P } from '../../core/permissions';
 import { requireAuth, requirePermission } from '../../middleware/auth';
+import { readReportQuery } from '../../core/reportScope';
 import { idParamsSchema, objectIdSchema } from '../organization/schema';
 import * as desk from './service';
 
@@ -37,6 +38,32 @@ deskRoutes.patch('/records/:id', requirePermission(P.branchView), validate({ par
   data: z.record(z.unknown()).optional(),
 }) }), asyncHandler(async (req: Request, res: Response) => {
   res.json(await desk.updateRecord(requireActor(req), String(req.params.id), req.body));
+}));
+
+deskRoutes.get('/shifts/:id', requirePermission(P.posBill), validate({ params: idParamsSchema }), asyncHandler(async (req: Request, res: Response) => {
+  res.json(await desk.shiftSummary(requireActor(req), String(req.params.id)));
+}));
+
+deskRoutes.post('/shifts/:id/cash', requirePermission(P.posBill), validate({
+  params: idParamsSchema,
+  body: z.object({
+    direction: z.enum(['in', 'out']),
+    amountPaise: z.number().int().positive(),
+    reason: z.string().trim().min(3).max(200),
+  }),
+}), asyncHandler(async (req: Request, res: Response) => {
+  res.json(await desk.addShiftCash(requireActor(req), String(req.params.id), req.body));
+}));
+
+deskRoutes.post('/shifts/:id/close', requirePermission(P.posBill), validate({
+  params: idParamsSchema,
+  body: z.object({
+    countedPaise: z.number().int().nonnegative(),
+    note: z.string().trim().max(300).optional(),
+    approval: z.object({ pin: z.string().regex(/^\d{4,6}$/, 'Manager PIN is 4 to 6 digits.') }).optional(),
+  }),
+}), asyncHandler(async (req: Request, res: Response) => {
+  res.json(await desk.closeShift(requireActor(req), String(req.params.id), req.body));
 }));
 
 deskRoutes.post('/quotes/:id/convert', requirePermission(P.invoiceCreate), validate({ params: idParamsSchema }), asyncHandler(async (req: Request, res: Response) => {
@@ -83,11 +110,11 @@ deskRoutes.get('/export/:kind', requirePermission(P.reportView), asyncHandler(as
 }));
 
 deskRoutes.get('/books', requirePermission(P.journalView), asyncHandler(async (req: Request, res: Response) => {
-  res.json(await desk.books(requireActor(req)));
+  res.json(await desk.books(requireActor(req), readReportQuery(req.query)));
 }));
 
 deskRoutes.get('/reports', requirePermission(P.reportView), asyncHandler(async (req: Request, res: Response) => {
-  res.json(await desk.reports(requireActor(req)));
+  res.json(await desk.reports(requireActor(req), readReportQuery(req.query)));
 }));
 
 deskRoutes.get('/customers/:id', requirePermission(P.customerView), validate({ params: idParamsSchema }), asyncHandler(async (req: Request, res: Response) => {

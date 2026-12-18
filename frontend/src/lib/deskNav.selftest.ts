@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { canSeeNavItem, groupForPath, tabsFor, type DeskNavItem } from './deskNav';
+import { allNavItems, appRoutes, canSeeNavItem, groupForPath, navItemForPath, tabsFor, type DeskNavItem } from './deskNav';
 import type { SessionUser } from './api';
 
 function user(permissions: string[], role = 'Cashier'): SessionUser {
@@ -33,6 +33,18 @@ assert.deepEqual(cashierTabs, ['/pos', '/invoices', '/registers']);
 const ownerTabs = tabsFor(user([], 'Owner'), 'sell').map((tab) => tab.to);
 assert.ok(ownerTabs.includes('/quotes'));
 assert.ok(ownerTabs.includes('/promos'));
+
+for (const route of appRoutes) {
+  assert.ok(navItemForPath(route.permissionPath), `no permission entry for ${route.path || '/'}`);
+}
+for (const item of allNavItems()) {
+  assert.ok(
+    appRoutes.some((route) => route.permissionPath === item.to),
+    `nav item ${item.to} has no route`,
+  );
+}
+assert.equal(canSeeNavItem(user(['pos.bill.create']), navItemForPath('/orders')!), false);
+assert.equal(canSeeNavItem(user([], 'Owner'), navItemForPath('/orders')!), true);
 
 assert.equal(groupForPath('/invoices/abc'), 'sell');
 assert.equal(groupForPath('/stock'), 'catalog');

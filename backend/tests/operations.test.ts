@@ -100,10 +100,25 @@ describe('shop operations', () => {
     const debit = collection?.lines.find((line) => line.debitPaise > 0);
     expect(String(debit?.accountId)).toBe(String(upi?._id));
 
-    const before = await InventoryBalance.findOne({ stockItemId, locationId: floor });
-    const cost = await ItemCost.findOne({ stockItemId, branchId: seeded.branches.BPL.id });
     const supplier = await request(app).post('/api/v1/ops/suppliers').set(auth).send({ name: 'Return Vendor' });
     expect(supplier.status).toBe(201);
+    const stranger = await request(app).post('/api/v1/ops/suppliers').set(auth).send({ name: 'Never Sold It' });
+    const refused = await request(app).post('/api/v1/desk/supplier-returns').set(auth).send({
+      supplierId: stranger.body.id,
+      locationId: floor,
+      stockItemId,
+      qty: 1,
+      reason: 'Wrong part',
+    });
+    expect(refused.status).toBe(400);
+    const order = await request(app).post('/api/v1/desk/records').set(auth).send({
+      kind: 'purchaseOrder',
+      title: 'Return Vendor',
+      data: { supplierId: supplier.body.id, locationId: floor, lines: [{ stockItemId, qty: 1, unitCostPaise: 15_000 }] },
+    });
+    expect((await request(app).post(`/api/v1/desk/orders/${order.body.id}/receive`).set(auth)).status).toBe(201);
+    const before = await InventoryBalance.findOne({ stockItemId, locationId: floor });
+    const cost = await ItemCost.findOne({ stockItemId, branchId: seeded.branches.BPL.id });
     const sent = await request(app).post('/api/v1/desk/supplier-returns').set(auth).send({
       supplierId: supplier.body.id,
       locationId: floor,
@@ -118,6 +133,15 @@ describe('shop operations', () => {
     const inventory = await Account.findOne({ companyId: seeded.companyId, code: 'INVENTORY' });
     const inventoryLine = entry?.lines.find((line) => String(line.accountId) === String(inventory?._id));
     expect(inventoryLine?.creditPaise).toBe(cost?.wacPaise ?? 0);
+    expect(sent.body.amountPaise).toBe(15_000);
+    const again = await request(app).post('/api/v1/desk/supplier-returns').set(auth).send({
+      supplierId: supplier.body.id,
+      locationId: floor,
+      stockItemId,
+      qty: 1,
+      reason: 'Wrong part',
+    });
+    expect(again.status).toBe(400);
     const debitPaise = entry?.lines.reduce((sum, line) => sum + line.debitPaise, 0);
     const creditPaise = entry?.lines.reduce((sum, line) => sum + line.creditPaise, 0);
     expect(debitPaise).toBe(creditPaise);
@@ -195,5 +219,131 @@ describe('shop operations', () => {
     expect(afterJumper?.onHand).toBe((beforeJumper?.onHand ?? 0) + 3);
     const twice = await request(app).post(`/api/v1/desk/orders/${order.body.id}/receive`).set(auth);
     expect(twice.status).toBe(409);
+  });
+
+  it('exchanges one item for another and collects only the difference', async () => {
+    const seeded = await seedDb();
+    const token = await tokenFor('owner@dsm.test', 'Owner@123');
+    const auth = { Authorization: `Bearer ${token}` };
+    const products = await request(app).get('/api/v1/products').query({ limit: 30 }).set(auth);
+    const rows = products.body.items as Array<{ name: string; stockItems: Array<{ id: string; sku: string }> }>;
+    const dht = rows.find((row) => /DHT22/i.test(row.name))?.stockItems[0];
+    const esp = rows.flatMap((row) => row.stockItems).find((item) => item.sku === 'DSM-ESP32-38');
+    const floor = seeded.branches.BPL.locations.FLOOR;
+    if (!dht || !esp || !floor) throw new Error('missing seed SKUs');
+    const beforeDht = await InventoryBalance.findOne({ stockItemId: dht.id, locationId: floor });
+    const beforeEsp = await InventoryBalance.findOne({ stockItemId: esp.id, locationId: floor });
+    const sold = await request(app).post('/api/v1/pos/bills').set(auth).set('Idempotency-Key', 'exchange-sale').send({
+      locationId: floor,
+      lines: [{ stockItemId: dht.id, qty: 1 }],
+      payments: [{ method: 'cash', amountPaise: 24_900 }],
+    });
+    expect(sold.status).toBe(201);
+    const quote = await request(app).post('/api/v1/pos/quote').set(auth).send({
+      locationId: floor,
+      lines: [{ stockItemId: esp.id, qty: 1 }],
+      payments: [],
+    });
+    const exchanged = await request(app).post('/api/v1/ops/exchanges').set(auth).set('Idempotency-Key', 'exchange-1').send({
+      invoiceId: sold.body.id,
+      locationId: floor,
+      reason: 'Customer wanted the 38-pin board',
+      lines: [{ stockItemId: dht.id, qty: 1 }],
+      newLines: [{ stockItemId: esp.id, qty: 1 }],
+      method: 'cash',
+    });
+    expect(exchanged.status).toBe(201);
+    expect(exchanged.body.collectPaise).toBe(quote.body.totalPaise - sold.body.totalPaise);
+    expect(exchanged.body.refundPaise).toBe(0);
+    expect(exchanged.body.creditNote.number).toBeTruthy();
+    expect(exchanged.body.invoice.number).toBeTruthy();
+    const afterDht = await InventoryBalance.findOne({ stockItemId: dht.id, locationId: floor });
+    const afterEsp = await InventoryBalance.findOne({ stockItemId: esp.id, locationId: floor });
+    expect(afterDht?.onHand).toBe(beforeDht?.onHand ?? 0);
+    expect(afterEsp?.onHand).toBe((beforeEsp?.onHand ?? 0) - 1);
+    const replay = await request(app).post('/api/v1/ops/exchanges').set(auth).set('Idempotency-Key', 'exchange-1').send({
+      invoiceId: sold.body.id,
+      locationId: floor,
+      reason: 'Customer wanted the 38-pin board',
+      lines: [{ stockItemId: dht.id, qty: 1 }],
+      newLines: [{ stockItemId: esp.id, qty: 1 }],
+      method: 'cash',
+    });
+    expect(replay.status).toBe(201);
+    expect(replay.body.invoice.number).toBe(exchanged.body.invoice.number);
+    const still = await InventoryBalance.findOne({ stockItemId: esp.id, locationId: floor });
+    expect(still?.onHand).toBe(afterEsp?.onHand ?? 0);
+
+    const again = await request(app).post('/api/v1/pos/bills').set(auth).set('Idempotency-Key', 'exchange-sale-2').send({
+      locationId: floor,
+      lines: [{ stockItemId: dht.id, qty: 1 }],
+      payments: [{ method: 'cash', amountPaise: sold.body.totalPaise }],
+    });
+    const beforeFail = await InventoryBalance.findOne({ stockItemId: dht.id, locationId: floor });
+    const failed = await request(app).post('/api/v1/ops/exchanges').set(auth).set('Idempotency-Key', 'exchange-fail').send({
+      invoiceId: again.body.id,
+      locationId: floor,
+      reason: 'Not enough stock',
+      lines: [{ stockItemId: dht.id, qty: 1 }],
+      newLines: [{ stockItemId: esp.id, qty: 10_000 }],
+      method: 'cash',
+    });
+    expect(failed.status).toBeGreaterThanOrEqual(400);
+    const afterFail = await InventoryBalance.findOne({ stockItemId: dht.id, locationId: floor });
+    expect(afterFail?.onHand).toBe(beforeFail?.onHand ?? 0);
+  });
+
+  it('lets only one of two simultaneous returns or cancels through', async () => {
+    const seeded = await seedDb();
+    const auth = { Authorization: `Bearer ${await tokenFor('owner@dsm.test', 'Owner@123')}` };
+    const products = await request(app).get('/api/v1/products').query({ q: 'DHT22' }).set(auth);
+    const stockItemId = products.body.items[0].stockItems[0].id as string;
+    const floor = seeded.branches.BPL.locations.FLOOR;
+    const sell = (key: string) =>
+      request(app).post('/api/v1/pos/bills').set(auth).set('Idempotency-Key', key).send({
+        locationId: floor,
+        lines: [{ stockItemId, qty: 1 }],
+        payments: [],
+        customerPhone: '9876543210',
+      });
+    const onHand = async () => (await InventoryBalance.findOne({ stockItemId, locationId: floor }))?.onHand ?? 0;
+
+    const bill = await sell('race-return');
+    const beforeReturn = await onHand();
+    const returnOnce = () =>
+      request(app).post('/api/v1/ops/returns').set(auth).send({ invoiceId: bill.body.id, reason: 'Double click', lines: [{ stockItemId, qty: 1 }] });
+    const returns = await Promise.all([returnOnce(), returnOnce()]);
+    expect(returns.map((r) => r.status).sort()).toEqual([201, 400]);
+    expect(await onHand()).toBe(beforeReturn + 1);
+    const { CreditNote } = await import('../src/modules/operations/model');
+    expect(await CreditNote.countDocuments({ invoiceId: bill.body.id })).toBe(1);
+
+    const second = await sell('race-cancel');
+    const beforeCancel = await onHand();
+    const cancelOnce = () => request(app).post(`/api/v1/desk/invoices/${second.body.id}/cancel`).set(auth).send({ reason: 'Double click' });
+    const cancels = await Promise.all([cancelOnce(), cancelOnce()]);
+    expect(cancels.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(await onHand()).toBe(beforeCancel + 1);
+    expect(await JournalEntry.countDocuments({ sourceType: 'invoice-cancel', sourceId: second.body.id })).toBe(1);
+  });
+
+  it('keeps dashboard totals, other branches, and booked amounts out of reach', async () => {
+    const seeded = await seedDb();
+    const owner = { Authorization: `Bearer ${await tokenFor('owner@dsm.test', 'Owner@123')}` };
+    const cashier = { Authorization: `Bearer ${await tokenFor('bpl.cashier@dsm.test', 'Cashier@123')}` };
+    const manager = { Authorization: `Bearer ${await tokenFor('bpl.manager@dsm.test', 'Manager@123')}` };
+    expect((await request(app).get('/api/v1/reports/overview').set(cashier)).status).toBe(403);
+    expect((await request(app).get('/api/v1/reports/overview').set(owner)).status).toBe(200);
+    for (const path of ['/api/v1/ops/reports/sales', '/api/v1/desk/reports', '/api/v1/reports/overview', '/api/v1/ops/reports/stock']) {
+      expect((await request(app).get(path).query({ branchId: 'BPL' }).set(owner)).status).toBe(400);
+    }
+    const sku = await request(app).get('/api/v1/ops/search').query({ q: 'DSM-UNO' }).set(owner);
+    expect(sku.body.products.map((p: { name: string }) => p.name)).toContain('Arduino Uno R3');
+
+    const ngpQuote = await request(app).post('/api/v1/desk/records').set(owner).send({ kind: 'quote', title: 'Nagpur quote', branchId: seeded.branches.NGP.id, data: {} });
+    expect((await request(app).patch(`/api/v1/desk/records/${ngpQuote.body.id}`).set(manager).send({ title: 'Changed by Bhopal' })).status).toBe(403);
+    const expense = await request(app).post('/api/v1/desk/records').set(owner).send({ kind: 'expense', title: 'Tea', amountPaise: 5000, branchId: seeded.branches.BPL.id });
+    expect((await request(app).patch(`/api/v1/desk/records/${expense.body.id}`).set(owner).send({ amountPaise: 9000 })).status).toBe(409);
+    expect((await request(app).patch(`/api/v1/desk/records/${expense.body.id}`).set(owner).send({ title: 'Tea and snacks' })).status).toBe(200);
   });
 });

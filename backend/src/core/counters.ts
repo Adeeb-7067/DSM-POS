@@ -61,3 +61,17 @@ export function formatGstNumber(branchCode: string, fy: string, seq: number): st
   }
   return prefix + String(seq).padStart(width, '0');
 }
+
+/** Non-invoice series such as CN-BPL/2627/0001, so they never look like a tax invoice number. */
+export function formatDocNumber(type: 'CN' | 'GRN' | 'TR', branchCode: string, fy: string, seq: number): string {
+  const prefix = `${type}-${branchCode}/${fy.replace('-', '')}/`;
+  if (type !== 'CN') return prefix + String(seq).padStart(4, '0');
+  const width = 16 - prefix.length;
+  if (width < 3) {
+    throw new AppError('NUMBER_TOO_LONG', `Branch code ${branchCode} is too long for a 16-character credit note number. Use 2 to 4 letters.`, 400);
+  }
+  if (String(seq).length > width) {
+    throw new AppError('NUMBER_EXHAUSTED', 'This financial year has run out of credit note numbers. Ask an administrator.', 500);
+  }
+  return prefix + String(seq).padStart(width, '0');
+}

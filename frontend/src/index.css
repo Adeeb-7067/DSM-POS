@@ -201,6 +201,19 @@ main tbody tr:last-child td {
     top: 0;
     width: 100%;
   }
+  #receipt {
+    max-width: none;
+    padding: 12mm 14mm;
+    box-shadow: none;
+  }
+  #receipt.invoice-compact {
+    max-width: 148mm;
+    padding: 6mm 8mm;
+    font-size: 11px;
+  }
+  .invoice-actions {
+    display: none !important;
+  }
   #product-label button {
     display: none;
   }

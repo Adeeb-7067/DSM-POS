@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
 import { z } from 'zod';
+import { writeAudit } from '../../core/audit';
 import { asyncHandler, requireActor, validate } from '../../core/http';
 import { AppError } from '../../core/errors';
 import { P } from '../../core/permissions';
 import { requireAuth, requirePermission } from '../../middleware/auth';
 import { idParamsSchema } from '../organization/schema';
-import { Company, Branch } from '../organization/model';
+import { Branch, Company, DEFAULT_COMPANY_SETTINGS, type CompanyDoc, type CompanySettings } from '../organization/model';
 import { Product } from '../products/model';
 import { Media, mediaUrl } from './model';
 
@@ -95,22 +96,85 @@ mediaRoutes.delete(
   }),
 );
 
+const companySettingsPatchSchema = z.object({
+  phone: z.string().trim().max(30).optional(),
+  email: z.string().trim().max(120).optional(),
+  invoicePrefix: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .refine((v) => v === '' || /^[A-Z0-9]{2,4}$/.test(v), 'Invoice prefix must be empty or 2–4 letters/digits.')
+    .optional(),
+  paymentTerms: z.string().trim().max(120).optional(),
+  invoiceNotes: z.string().trim().max(500).optional(),
+  bankDetails: z.string().trim().max(1000).optional(),
+  termsAndConditions: z.string().trim().max(2500).optional(),
+  printStyle: z.enum(['standard', 'compact']).optional(),
+  allowAssignSalesperson: z.boolean().optional(),
+  defaultShippingPaise: z.number().int().min(0).max(10_000_000).optional(),
+});
+
+const companyPatchSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  legalName: z.string().trim().min(1).max(180).optional(),
+  logoUrl: z.string().trim().max(500).optional(),
+  settings: companySettingsPatchSchema.optional(),
+});
+
+function companyView(company: CompanyDoc) {
+  const raw = (company.settings ?? {}) as Partial<CompanySettings>;
+  const settings: CompanySettings = {
+    ...DEFAULT_COMPANY_SETTINGS,
+    ...Object.fromEntries(Object.entries(raw).filter(([, value]) => value !== undefined)),
+  };
+  return {
+    id: String(company._id),
+    name: company.name,
+    legalName: company.legalName,
+    pan: company.pan,
+    logoUrl: company.logoUrl ?? '',
+    settings,
+  };
+}
+
 export const companyRoutes = Router();
 companyRoutes.use(requireAuth);
 companyRoutes.get('/', asyncHandler(async (req, res) => {
   const actor = requireActor(req);
-  const company = await Company.findById(actor.companyId);
+  const company = await Company.findById(actor.companyId).lean();
   if (!company) throw new AppError('NOT_FOUND', 'The company record is missing.', 404);
-  res.json({ id: String(company._id), name: company.name, legalName: company.legalName, logoUrl: (company as { logoUrl?: string }).logoUrl ?? '' });
+  res.json(companyView(company));
 }));
 companyRoutes.patch(
   '/',
-  requirePermission(P.productManage),
-  validate({ body: z.object({ logoUrl: z.string().trim().max(500) }) }),
+  requirePermission(P.branchManage),
+  validate({ body: companyPatchSchema }),
   asyncHandler(async (req, res) => {
     const actor = requireActor(req);
-    const company = await Company.findByIdAndUpdate(actor.companyId, { $set: { logoUrl: req.body.logoUrl } }, { new: true });
+    const body = req.body as z.infer<typeof companyPatchSchema>;
+    const $set: Record<string, unknown> = {};
+    if (body.name !== undefined) $set.name = body.name;
+    if (body.legalName !== undefined) $set.legalName = body.legalName;
+    if (body.logoUrl !== undefined) $set.logoUrl = body.logoUrl;
+    if (body.settings) {
+      for (const [key, value] of Object.entries(body.settings)) {
+        if (value !== undefined) $set[`settings.${key}`] = value;
+      }
+    }
+    const company = await Company.findByIdAndUpdate(actor.companyId, { $set }, { new: true }).lean();
     if (!company) throw new AppError('NOT_FOUND', 'The company record is missing.', 404);
-    res.json({ id: String(company._id), name: company.name, legalName: company.legalName, logoUrl: (company as { logoUrl?: string }).logoUrl ?? '' });
+    await writeAudit({
+      companyId: actor.companyId,
+      userId: actor.id,
+      actorName: actor.name,
+      role: actor.roleNames.join(', '),
+      branchId: null,
+      ip: req.ip ?? null,
+      action: 'update',
+      entity: 'company_settings',
+      entityId: String(company._id),
+      after: $set,
+    });
+    res.json(companyView(company));
   }),
 );

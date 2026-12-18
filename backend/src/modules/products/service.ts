@@ -148,6 +148,9 @@ export async function createProduct(actor: Actor, input: CreateProductInput, met
     throw new AppError('VALIDATION', 'Every item needs a SKU.', 400);
   }
   for (const variant of variants) {
+    if (variant.sellingPricePaise < 1) {
+      throw new AppError('VALIDATION', `${variant.sku}: selling price must be more than ₹0.`, 400);
+    }
     if (variant.sellingPricePaise > variant.mrpPaise) {
       throw new AppError('VALIDATION', `${variant.sku}: selling price cannot be above MRP.`, 400);
     }
@@ -233,6 +236,60 @@ export async function createProduct(actor: Actor, input: CreateProductInput, met
         session,
       );
       return { ...productView(product), stockItems };
+    });
+  } catch (err) {
+    if (duplicateField(err) === 'sku') {
+      throw new AppError('DUPLICATE', 'That SKU is already used. Open the existing item or choose another SKU.', 409);
+    }
+    throw err;
+  }
+}
+
+export async function addVariant(actor: Actor, productId: string, variant: VariantInput, meta: { ip: string | null }) {
+  const product = await Product.findOne({ _id: productId, companyId: actor.companyId });
+  if (!product) throw new AppError('NOT_FOUND', 'That product does not exist.', 404);
+  if (variant.sellingPricePaise < 1) throw new AppError('VALIDATION', 'Selling price must be more than ₹0.', 400);
+  if (variant.sellingPricePaise > variant.mrpPaise) throw new AppError('VALIDATION', 'Selling price cannot be above MRP.', 400);
+  const sibling = await StockItem.findOne({ companyId: actor.companyId, productId: product._id });
+  try {
+    return await withTxn(async (session) => {
+      const [item] = await StockItem.create([{
+        companyId: actor.companyId,
+        productId: product._id,
+        sku: variant.sku.trim().toUpperCase(),
+        variantName: variant.variantName.trim(),
+        variantAttributes: variant.attributes ?? {},
+        barcodes: variant.barcode ? [variant.barcode] : [],
+        baseUom: sibling?.baseUom ?? 'pcs',
+        mrpPaise: variant.mrpPaise,
+        defaultSellingPricePaise: variant.sellingPricePaise,
+        minStock: sibling?.minStock ?? 2,
+        reorderQty: sibling?.reorderQty ?? 10,
+        status: 'active',
+      }], { session });
+      if (!item) throw new AppError('INTERNAL', 'Could not create the stock item.', 500);
+      const qr = await issueProductQr(actor.companyId, String(item._id), actor.id, session);
+      await PriceHistory.create([{
+        companyId: actor.companyId,
+        stockItemId: item._id,
+        field: 'selling',
+        oldPaise: null,
+        newPaise: variant.sellingPricePaise,
+        userId: actor.id,
+        reason: 'Opening price',
+      }], { session });
+      await writeAudit({
+        companyId: actor.companyId,
+        userId: actor.id,
+        actorName: actor.name,
+        role: actor.roleNames.join(', '),
+        ip: meta.ip,
+        action: 'create',
+        entity: 'stockItem',
+        entityId: String(item._id),
+        after: { product: product.name, sku: item.sku, variantName: item.variantName },
+      }, session);
+      return stockView(item, qr, actor);
     });
   } catch (err) {
     if (duplicateField(err) === 'sku') {
@@ -369,7 +426,8 @@ export async function updatePrice(
   if (!item) throw new AppError('NOT_FOUND', 'That stock item does not exist.', 404);
   const selling = input.sellingPricePaise ?? item.defaultSellingPricePaise;
   const mrp = input.mrpPaise ?? item.mrpPaise;
-  if (selling > mrp) throw new AppError('VALIDATION', 'Selling price cannot be above MRP.', 400);
+  if (selling < 1) throw new AppError('VALIDATION', 'Selling price must be more than ₹0.', 400);
+  if (selling > mrp) throw new AppError('VALIDATION', 'Selling price cannot be above MRP. Raise the MRP first, or in the same update.', 400);
   const qrBefore = await activeQrForItem(stockItemId);
   await withTxn(async (session) => {
     if (input.sellingPricePaise != null && input.sellingPricePaise !== item.defaultSellingPricePaise) {
