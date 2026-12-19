@@ -174,6 +174,7 @@ export function LoginPage() {
           <button type="button" className="mt-3 w-full text-sm font-semibold text-orangeDark" onClick={() => { setPinMode((value) => !value); setFormError(null); }}>
             {pinMode ? 'Use email and password' : 'Cashier PIN on this counter'}
           </button>
+          {import.meta.env.DEV && (<>
           <div className="mt-6 border-t border-line pt-4">
             <p className="text-sm font-semibold text-ink">Demo accounts</p>
             <p className="mt-1 text-xs text-mute">Click a role to fill it and sign in.</p>
@@ -184,6 +185,7 @@ export function LoginPage() {
                     type="button"
                     disabled={isSubmitting || demoBusy !== null}
                     onClick={() => {
+                      setFormError(null);
                       setValue('emailOrPhone', demo.email);
                       setValue('password', demo.password);
                       setDemoBusy(demo.email);
@@ -205,6 +207,7 @@ export function LoginPage() {
             </ul>
           </div>
           <p className="mt-4 text-sm text-ink/60">A cashier on bpl-counter-1 signs in with PIN 1234.</p>
+          </>)}
         </form>
       </section>
     </main>

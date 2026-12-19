@@ -3,13 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { app } from '../src/app';
 import { Account, JournalEntry } from '../src/modules/accounting/model';
 import { InventoryBalance, ItemCost } from '../src/modules/inventory/model';
-import { seedDb, tokenFor } from './helpers';
+import { openShift, seedDb, tokenFor } from './helpers';
 
 describe('shop operations', () => {
   it('receives stock, moves it to another branch, and returns a sold unit', async () => {
     const seeded = await seedDb();
     const token = await tokenFor('owner@dsm.test', 'Owner@123');
     const auth = { Authorization: `Bearer ${token}` };
+    await openShift(auth, seeded.branches.BPL.id);
     const products = await request(app).get('/api/v1/products').query({ q: 'DHT22' }).set(auth);
     const stockItemId = products.body.items[0].stockItems[0].id as string;
     const floor = seeded.branches.BPL.locations.FLOOR;
@@ -23,12 +24,11 @@ describe('shop operations', () => {
 
     const supplier = await request(app).post('/api/v1/ops/suppliers').set(auth).send({ name: 'Bhopal Components', gstin: '' });
     expect(supplier.status).toBe(201);
-    const receipt = await request(app).post('/api/v1/ops/receipts').set(auth).send({
-      locationId: floor,
-      supplierId: supplier.body.id,
-      lines: [{ stockItemId, qty: 4, unitCostPaise: 10000 }],
-    });
+    const receiptBody = { locationId: floor, supplierId: supplier.body.id, lines: [{ stockItemId, qty: 4, unitCostPaise: 10000 }] };
+    const receipt = await request(app).post('/api/v1/ops/receipts').set(auth).set('Idempotency-Key', 'ops-receipt-1').send(receiptBody);
     expect(receipt.status).toBe(201);
+    const receiptAgain = await request(app).post('/api/v1/ops/receipts').set(auth).set('Idempotency-Key', 'ops-receipt-1').send(receiptBody);
+    expect(receiptAgain.body.number).toBe(receipt.body.number);
 
     const afterReceipt = await request(app).get('/api/v1/inventory/balances').query({ branchId: seeded.branches.BPL.id }).set(auth);
     const received = (afterReceipt.body.items as Array<{ stockItemId: string; locationId: string; onHand: number }>).find(
@@ -36,7 +36,7 @@ describe('shop operations', () => {
     );
     expect(received?.onHand).toBe(start + 4);
 
-    const transfer = await request(app).post('/api/v1/ops/transfers').set(auth).send({
+    const transfer = await request(app).post('/api/v1/ops/transfers').set(auth).set('Idempotency-Key', 'ops-transfer-1').send({
       fromLocationId: floor,
       toLocationId: indoreFloor,
       lines: [{ stockItemId, qty: 1 }],
@@ -59,7 +59,7 @@ describe('shop operations', () => {
     expect(bill.status).toBe(201);
     expect(bill.body.balancePaise).toBe(bill.body.totalPaise);
 
-    const returned = await request(app).post('/api/v1/ops/returns').set(auth).send({
+    const returned = await request(app).post('/api/v1/ops/returns').set(auth).set('Idempotency-Key', 'ops-return-a').send({
       invoiceId: bill.body.id,
       reason: 'Wrong part',
       lines: [{ stockItemId, qty: 1 }],
@@ -67,7 +67,7 @@ describe('shop operations', () => {
     expect(returned.status).toBe(201);
     expect(returned.body.totalPaise).toBeGreaterThan(0);
 
-    const again = await request(app).post('/api/v1/ops/returns').set(auth).send({
+    const again = await request(app).post('/api/v1/ops/returns').set(auth).set('Idempotency-Key', 'ops-return-b').send({
       invoiceId: bill.body.id,
       reason: 'Wrong part',
       lines: [{ stockItemId, qty: 1 }],
@@ -79,6 +79,7 @@ describe('shop operations', () => {
     const seeded = await seedDb();
     const token = await tokenFor('owner@dsm.test', 'Owner@123');
     const auth = { Authorization: `Bearer ${token}` };
+    await openShift(auth, seeded.branches.BPL.id);
     const products = await request(app).get('/api/v1/products').query({ q: 'DHT22' }).set(auth);
     const stockItemId = products.body.items[0].stockItems[0].id as string;
     const floor = seeded.branches.BPL.locations.FLOOR;
@@ -90,11 +91,17 @@ describe('shop operations', () => {
       .set('Idempotency-Key', 'ops-upi-collect')
       .send({ locationId: floor, lines: [{ stockItemId, qty: 1 }], payments: [], customerPhone: '9876501234' });
     expect(bill.status).toBe(201);
-    const collected = await request(app)
+    const collectOnce = () => request(app)
       .post(`/api/v1/ops/invoices/${bill.body.id}/collect`)
       .set(auth)
+      .set('Idempotency-Key', 'ops-upi-collect-pay')
       .send({ method: 'upi', amountPaise: bill.body.balancePaise });
+    const collected = await collectOnce();
     expect(collected.status).toBe(200);
+    const replayed = await collectOnce();
+    expect(replayed.status).toBe(200);
+    expect(replayed.body).toEqual(collected.body);
+    expect(await JournalEntry.countDocuments({ sourceType: 'collection', 'lines.narration': bill.body.number })).toBe(1);
     const upi = await Account.findOne({ companyId: seeded.companyId, code: 'UPI' });
     const collection = await JournalEntry.findOne({ sourceType: 'collection', 'lines.narration': bill.body.number });
     const debit = collection?.lines.find((line) => line.debitPaise > 0);
@@ -151,6 +158,7 @@ describe('shop operations', () => {
     const seeded = await seedDb();
     const token = await tokenFor('owner@dsm.test', 'Owner@123');
     const auth = { Authorization: `Bearer ${token}` };
+    await openShift(auth, seeded.branches.BPL.id);
     const products = await request(app).get('/api/v1/products').query({ limit: 50 }).set(auth);
     const rows = products.body.items as Array<{ name: string; stockItems: Array<{ id: string }> }>;
     const parent = rows.find((row) => /PIR/i.test(row.name))?.stockItems[0];
@@ -225,6 +233,7 @@ describe('shop operations', () => {
     const seeded = await seedDb();
     const token = await tokenFor('owner@dsm.test', 'Owner@123');
     const auth = { Authorization: `Bearer ${token}` };
+    await openShift(auth, seeded.branches.BPL.id);
     const products = await request(app).get('/api/v1/products').query({ limit: 30 }).set(auth);
     const rows = products.body.items as Array<{ name: string; stockItems: Array<{ id: string; sku: string }> }>;
     const dht = rows.find((row) => /DHT22/i.test(row.name))?.stockItems[0];
@@ -291,11 +300,38 @@ describe('shop operations', () => {
     expect(failed.status).toBeGreaterThanOrEqual(400);
     const afterFail = await InventoryBalance.findOne({ stockItemId: dht.id, locationId: floor });
     expect(afterFail?.onHand).toBe(beforeFail?.onHand ?? 0);
+
+    const unpaid = await request(app).post('/api/v1/pos/bills').set(auth).set('Idempotency-Key', 'exchange-unpaid').send({
+      locationId: floor,
+      lines: [{ stockItemId: dht.id, qty: 1 }],
+      payments: [],
+      customerPhone: '9876507777',
+    });
+    expect(unpaid.status).toBe(201);
+    const onCredit = await request(app).post('/api/v1/ops/exchanges').set(auth).set('Idempotency-Key', 'exchange-unpaid-1').send({
+      invoiceId: unpaid.body.id,
+      locationId: floor,
+      reason: 'Swap an unpaid item',
+      lines: [{ stockItemId: dht.id, qty: 1 }],
+      newLines: [{ stockItemId: esp.id, qty: 1 }],
+      method: 'cash',
+    });
+    expect(onCredit.status).toBe(201);
+    expect(onCredit.body.collectPaise).toBe(quote.body.totalPaise);
+    expect(onCredit.body.refundPaise).toBe(0);
+    const { Invoice } = await import('../src/modules/sales/model');
+    const settled = await Invoice.findById(unpaid.body.id);
+    expect(settled?.balancePaise).toBe(0);
+    expect(settled?.status).toBe('paid');
+    const replacement = await Invoice.findById(onCredit.body.invoice.id);
+    expect(replacement?.customerPhone).toBe('9876507777');
+    expect(String(replacement?.get('customerId'))).toBe(String(settled?.get('customerId')));
   });
 
   it('lets only one of two simultaneous returns or cancels through', async () => {
     const seeded = await seedDb();
     const auth = { Authorization: `Bearer ${await tokenFor('owner@dsm.test', 'Owner@123')}` };
+    await openShift(auth, seeded.branches.BPL.id);
     const products = await request(app).get('/api/v1/products').query({ q: 'DHT22' }).set(auth);
     const stockItemId = products.body.items[0].stockItems[0].id as string;
     const floor = seeded.branches.BPL.locations.FLOOR;
@@ -310,8 +346,9 @@ describe('shop operations', () => {
 
     const bill = await sell('race-return');
     const beforeReturn = await onHand();
+    let click = 0;
     const returnOnce = () =>
-      request(app).post('/api/v1/ops/returns').set(auth).send({ invoiceId: bill.body.id, reason: 'Double click', lines: [{ stockItemId, qty: 1 }] });
+      request(app).post('/api/v1/ops/returns').set(auth).set('Idempotency-Key', `double-click-${++click}`).send({ invoiceId: bill.body.id, reason: 'Double click', lines: [{ stockItemId, qty: 1 }] });
     const returns = await Promise.all([returnOnce(), returnOnce()]);
     expect(returns.map((r) => r.status).sort()).toEqual([201, 400]);
     expect(await onHand()).toBe(beforeReturn + 1);
@@ -345,5 +382,50 @@ describe('shop operations', () => {
     const expense = await request(app).post('/api/v1/desk/records').set(owner).send({ kind: 'expense', title: 'Tea', amountPaise: 5000, branchId: seeded.branches.BPL.id });
     expect((await request(app).patch(`/api/v1/desk/records/${expense.body.id}`).set(owner).send({ amountPaise: 9000 })).status).toBe(409);
     expect((await request(app).patch(`/api/v1/desk/records/${expense.body.id}`).set(owner).send({ title: 'Tea and snacks' })).status).toBe(200);
+  });
+
+  it('refunds later collections and wallet money when an invoice is cancelled', async () => {
+    const seeded = await seedDb();
+    const owner = { Authorization: `Bearer ${await tokenFor('owner@dsm.test', 'Owner@123')}` };
+    await openShift(owner, seeded.branches.BPL.id);
+    const products = await request(app).get('/api/v1/products').query({ q: 'DHT22' }).set(owner);
+    const stockItemId = products.body.items[0].stockItems[0].id as string;
+    const floor = seeded.branches.BPL.locations.FLOOR;
+    const bill = await request(app)
+      .post('/api/v1/pos/bills')
+      .set(owner)
+      .set('Idempotency-Key', 'cancel-collected-1')
+      .send({ locationId: floor, lines: [{ stockItemId, qty: 1 }], payments: [], customerPhone: '9876505555' });
+    expect(bill.status).toBe(201);
+    const { Customer } = await import('../src/modules/customers/model');
+    const customer = await Customer.findOne({ phone: '9876505555' });
+    const topup = await request(app).post('/api/v1/desk/records').set(owner).send({
+      kind: 'wallet', title: 'Advance', amountPaise: 5000, refId: String(customer?._id), branchId: seeded.branches.BPL.id, data: { method: 'cash', reason: 'Advance paid' },
+    });
+    expect(topup.status).toBe(201);
+    const collect = (method: string, amountPaise: number) =>
+      request(app).post(`/api/v1/ops/invoices/${bill.body.id}/collect`).set(owner).set('Idempotency-Key', `cancel-collect-${method}`).send({ method, amountPaise });
+    expect((await collect('cash', 3000)).status).toBe(200);
+    expect((await collect('wallet', 5000)).status).toBe(200);
+    expect((await Customer.findById(customer?._id))?.walletPaise).toBe(0);
+
+    const cancelled = await request(app).post(`/api/v1/desk/invoices/${bill.body.id}/cancel`).set(owner).send({ reason: 'Customer changed mind' });
+    expect(cancelled.status).toBe(200);
+    expect((await Customer.findById(customer?._id))?.walletPaise).toBe(5000);
+
+    const receivable = await Account.findOne({ companyId: seeded.companyId, code: 'RECEIVABLE' });
+    const journals = await JournalEntry.find({ companyId: seeded.companyId });
+    let receivableNet = 0;
+    let debit = 0;
+    let credit = 0;
+    for (const entry of journals) {
+      for (const line of entry.lines) {
+        debit += line.debitPaise;
+        credit += line.creditPaise;
+        if (String(line.accountId) === String(receivable?._id)) receivableNet += line.debitPaise - line.creditPaise;
+      }
+    }
+    expect(receivableNet).toBe(0);
+    expect(debit).toBe(credit);
   });
 });

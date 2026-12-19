@@ -25,6 +25,7 @@ import { ModuleTabs } from '../../components/ModuleTabs';
 import { PageHeader } from '../../components/PageHeader';
 import { FilterBar, FilterChip, KpiCard, KpiGrid, Surface } from '../../components/Surface';
 import { ApiError, api } from '../../lib/api';
+import { useSubmitKey } from '../../lib/useSubmitKey';
 import { can } from '../../lib/permissions';
 import { formatDay, labelOf } from '../../lib/format';
 import { parseInrToPaise } from '@shared';
@@ -91,18 +92,20 @@ export function PurchasesPage() {
     onError: (err) => setError(err instanceof ApiError ? err.message : 'Could not save the supplier.'),
   });
 
+  const submitReceipt = useSubmitKey();
   const receive = useMutation({
     mutationFn: async () => {
       const unitCostPaise = parseInrToPaise(cost);
       if (unitCostPaise == null) throw new ApiError('VALIDATION', 'Enter the purchase cost in rupees.', 400);
-      return api('/api/v1/ops/receipts', {
+      return submitReceipt((headers) => api('/api/v1/ops/receipts', {
         method: 'POST',
+        headers,
         body: JSON.stringify({
           locationId: locationId || receivable[0]?.id,
           supplierId: supplierId || suppliers.data?.items[0]?.id,
           lines: [{ stockItemId: stockItemId || options[0]?.id, qty: Number(qty), unitCostPaise }],
         }),
-      });
+      }));
     },
     onSuccess: async () => {
       setError(null);
@@ -202,15 +205,17 @@ export function TransfersPage() {
   const options = itemOptions(products.data?.items);
   const shownTransfers = (transfers.data?.items ?? []).filter((row) => status === 'all' || row.status === status);
 
+  const submitTransfer = useSubmitKey();
   const send = useMutation({
-    mutationFn: () => api('/api/v1/ops/transfers', {
+    mutationFn: () => submitTransfer((headers) => api('/api/v1/ops/transfers', {
       method: 'POST',
+      headers,
       body: JSON.stringify({
         fromLocationId: fromLocationId || fromLocs.data?.items[0]?.id,
         toLocationId: toLocationId || toLocs.data?.items[0]?.id,
         lines: [{ stockItemId: stockItemId || options[0]?.id, qty: Number(qty) }],
       }),
-    }),
+    })),
     onSuccess: async () => { setError(null); setOpen(false); await client.invalidateQueries({ queryKey: ['transfers'] }); },
     onError: (err) => setError(err instanceof ApiError ? err.message : 'Could not send the transfer.'),
   });
@@ -311,9 +316,11 @@ export function ReportsPage() {
   const stock = useQuery({ queryKey: ['report-stock', branchId], queryFn: () => api<{ valuePaise: number; items: Array<{ stockItemId: string; sku: string; name: string; available: number; valuePaise: number; reorder: boolean; reorderQty: number }> }>(`/api/v1/ops/reports/stock${branchId ? `?branchId=${branchId}` : ''}`) });
   const [find, setFind] = useState('');
   const [tab, setTab] = useState<'sales' | 'dues' | 'stock' | 'gst'>('sales');
-  function download(kind: 'sales' | 'dues' | 'reorder') {
+  function download(kind: 'sales' | 'dues' | 'reorder' | 'gst') {
     let rows: string[][];
-    if (kind === 'sales') {
+    if (kind === 'gst') {
+      rows = [['GST rate (%)', 'Taxable (Rs)', 'CGST (Rs)', 'SGST (Rs)', 'IGST (Rs)'], ...(sales.data?.gst ?? []).map((row) => [String(row.rate), rupeesText(row.taxablePaise), rupeesText(row.cgstPaise), rupeesText(row.sgstPaise), rupeesText(row.igstPaise)])];
+    } else if (kind === 'sales') {
       rows = [['Day', 'Bills', 'Sales (Rs)', 'Tax (Rs)'], ...(sales.data?.days ?? []).map((row) => [formatDay(row.day), String(row.bills), rupeesText(row.totalPaise), rupeesText(row.taxPaise)])];
     } else if (kind === 'dues') {
       rows = [['Invoice', 'Customer', 'Balance (Rs)'], ...(sales.data?.dues ?? []).map((row) => [row.number, row.customerName, rupeesText(row.balancePaise)])];
@@ -340,16 +347,16 @@ export function ReportsPage() {
         action={
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => { void sales.refetch(); void stock.refetch(); }}>Refresh</Button>
-            <Button variant="orange" onClick={() => download(tab === 'dues' ? 'dues' : tab === 'stock' ? 'reorder' : 'sales')}>
+            <Button variant="orange" onClick={() => download(tab === 'dues' ? 'dues' : tab === 'stock' ? 'reorder' : tab === 'gst' ? 'gst' : 'sales')}>
               Export CSV
             </Button>
           </div>
         }
       />
       <KpiGrid>
-        <KpiCard tone="orange" icon={<Banknote size={18} />} label="Net sales" value={<MoneyText paise={sales.data?.netSalesPaise ?? 0} />} hint={`Billed ₹${rupeesText(sales.data?.salesPaise ?? 0)} less returns`} />
-        <KpiCard tone="rose" icon={<Receipt size={18} />} label="Returns" value={<MoneyText paise={sales.data?.returnPaise ?? 0} />} hint="Credit notes" />
-        <KpiCard tone="amber" icon={<Wallet size={18} />} label="Still due" value={<MoneyText paise={sales.data?.duePaise ?? 0} />} hint={`${sales.data?.dues.length ?? 0} invoices`} />
+        <KpiCard tone="orange" icon={<Banknote size={18} />} label="Net sales" value={rangeError ? '—' : <MoneyText paise={sales.data?.netSalesPaise ?? 0} />} hint={rangeError ? 'Fix the date range' : `Billed ₹${rupeesText(sales.data?.salesPaise ?? 0)} less returns`} />
+        <KpiCard tone="rose" icon={<Receipt size={18} />} label="Returns" value={rangeError ? '—' : <MoneyText paise={sales.data?.returnPaise ?? 0} />} hint="Credit notes" />
+        <KpiCard tone="amber" icon={<Wallet size={18} />} label="Still due" value={rangeError ? '—' : <MoneyText paise={sales.data?.duePaise ?? 0} />} hint={rangeError ? '—' : `${sales.data?.dues.length ?? 0} ${sales.data?.dues.length === 1 ? 'invoice' : 'invoices'}`} />
         <KpiCard tone="sky" icon={<AlertTriangle size={18} />} label="Reorder" value={String(reorderItems.length)} hint="SKUs below min" />
       </KpiGrid>
       <nav aria-label="Report views" className="no-scrollbar mb-4 flex max-w-full gap-1 overflow-x-auto rounded-2xl border border-line bg-white p-1.5 shadow-sm">
@@ -384,7 +391,7 @@ export function ReportsPage() {
         <div className="grid gap-4 xl:grid-cols-2">
           <Panel title="Sales by day">
             {(sales.data?.days ?? []).filter((row) => !q || row.day.includes(q)).map((row) => (
-              <p key={row.day} className="flex justify-between border-t border-line py-2 text-sm"><span>{formatDay(row.day)} · {row.bills} bills</span><MoneyText paise={row.totalPaise} /></p>
+              <p key={row.day} className="flex justify-between border-t border-line py-2 text-sm"><span>{formatDay(row.day)} · {row.bills} {row.bills === 1 ? 'bill' : 'bills'}</span><MoneyText paise={row.totalPaise} /></p>
             ))}
             {sales.data && sales.data.days.length === 0 ? <p className="py-3 text-sm text-mute">No sales in this list yet.</p> : null}
           </Panel>
@@ -493,6 +500,8 @@ export function StaffPage() {
   const [password, setPassword] = useState('');
   const [pin, setPin] = useState('');
   const [roleId, setRoleId] = useState('');
+  const [scopeBranch, setScopeBranch] = useState('');
+  const { branches: branchOptions } = useDesk();
 
   const staff = users.data?.items ?? [];
   const activeStaff = staff.filter((row) => row.status === 'active').length;
@@ -509,7 +518,7 @@ export function StaffPage() {
           password,
           ...(pin.trim() ? { pin: pin.trim() } : {}),
           roleIds: [roleId],
-          scope: { type: 'all' },
+          scope: scopeBranch ? { type: 'branches', branchIds: [scopeBranch] } : { type: 'all' },
         }),
       }),
     onSuccess: async () => {
@@ -520,6 +529,7 @@ export function StaffPage() {
       setPassword('');
       setPin('');
       setRoleId('');
+      setScopeBranch('');
       setError(null);
       await client.invalidateQueries({ queryKey: ['users'] });
     },
@@ -665,6 +675,12 @@ export function StaffPage() {
                 <option key={role.id} value={role.id}>{role.name}</option>
               ))}
             </select>
+            <select className="rounded-[10px] border border-line px-3 py-2 text-sm" aria-label="Branch access" value={scopeBranch} onChange={(event) => setScopeBranch(event.target.value)}>
+              <option value="">All branches</option>
+              {branchOptions.map((branch) => (
+                <option key={branch.id} value={branch.id}>Only {branch.name}</option>
+              ))}
+            </select>
             {error ? <p className="text-sm text-red-700">{error}</p> : null}
             <Button type="submit" variant="orange" disabled={create.isPending}>{create.isPending ? 'Creating…' : 'Create login'}</Button>
           </form>
@@ -705,9 +721,11 @@ export function InvoiceDetailPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const data = invoice.data;
 
+  const submitReturn = useSubmitKey();
+  const submitCollect = useSubmitKey();
   const doReturn = useMutation({
     mutationFn: () => {
-      const lines = [];
+      const lines: Array<{ stockItemId: string; qty: number }> = [];
       for (const line of data?.lines ?? []) {
         const raw = (qty[line.stockItemId] ?? '').trim();
         if (!raw) continue;
@@ -716,10 +734,11 @@ export function InvoiceDetailPage() {
         if (count > 0) lines.push({ stockItemId: line.stockItemId, qty: count });
       }
       if (lines.length === 0) throw new ApiError('VALIDATION', 'Enter how many of each item are coming back.', 400);
-      return api<{ number: string; totalPaise: number; refundCashPaise: number }>('/api/v1/ops/returns', {
+      return submitReturn((headers) => api<{ number: string; totalPaise: number; refundCashPaise: number }>('/api/v1/ops/returns', {
         method: 'POST',
+        headers,
         body: JSON.stringify({ invoiceId: id, reason, lines }),
-      });
+      }));
     },
     onSuccess: async (note) => {
       setError(null);
@@ -733,7 +752,7 @@ export function InvoiceDetailPage() {
     mutationFn: () => {
       const amountPaise = parseInrToPaise(collect);
       if (amountPaise == null || amountPaise < 1) throw new ApiError('VALIDATION', 'Enter the amount received in rupees, with at most 2 decimals.', 400);
-      return api(`/api/v1/ops/invoices/${id}/collect`, { method: 'POST', body: JSON.stringify({ method: collectMethod, amountPaise }) }).then(() => amountPaise);
+      return submitCollect((headers) => api(`/api/v1/ops/invoices/${id}/collect`, { method: 'POST', headers, body: JSON.stringify({ method: collectMethod, amountPaise }) })).then(() => amountPaise);
     },
     onSuccess: async (amountPaise) => {
       setError(null);

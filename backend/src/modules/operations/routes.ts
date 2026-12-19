@@ -41,7 +41,8 @@ operationRoutes.post(
     }),
   }),
   asyncHandler(async (req: Request, res: Response) => {
-    res.status(201).json(await ops.receiveGoods(requireActor(req), req.body));
+    const result = await withIdempotency(req, async (session) => ({ status: 201, body: await ops.receiveGoods(requireActor(req), req.body, session) }));
+    res.status(result.status).json(result.body);
   }),
 );
 
@@ -70,7 +71,8 @@ operationRoutes.post(
   requirePermission(P.transferCreate),
   validate({ body: z.object({ fromLocationId: objectIdSchema, toLocationId: objectIdSchema, lines: z.array(lineQty).min(1) }) }),
   asyncHandler(async (req: Request, res: Response) => {
-    res.status(201).json(await ops.dispatchTransfer(requireActor(req), req.body));
+    const result = await withIdempotency(req, async (session) => ({ status: 201, body: await ops.dispatchTransfer(requireActor(req), req.body, session) }));
+    res.status(result.status).json(result.body);
   }),
 );
 operationRoutes.post(
@@ -93,7 +95,8 @@ operationRoutes.post(
     }),
   }),
   asyncHandler(async (req: Request, res: Response) => {
-    res.status(201).json(await ops.returnSale(requireActor(req), req.body));
+    const result = await withIdempotency(req, async (session) => ({ status: 201, body: await ops.returnSale(requireActor(req), req.body, session) }));
+    res.status(result.status).json(result.body);
   }),
 );
 operationRoutes.post(
@@ -129,7 +132,8 @@ operationRoutes.post(
     }),
   }),
   asyncHandler(async (req: Request, res: Response) => {
-    res.json(await ops.collectDue(requireActor(req), req.params.id ?? '', req.body));
+    const result = await withIdempotency(req, async (session) => ({ status: 200, body: await ops.collectDue(requireActor(req), req.params.id ?? '', req.body, session) }));
+    res.status(result.status).json(result.body);
   }),
 );
 

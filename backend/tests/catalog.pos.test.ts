@@ -2,7 +2,7 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { app } from '../src/app';
 import { AuditLog } from '../src/core/audit';
-import { seedDb, tokenFor } from './helpers';
+import { openShift, seedDb, tokenFor } from './helpers';
 import { withTxn } from '../src/core/txn';
 import { post, reconcile } from '../src/modules/inventory/service';
 import mongoose from 'mongoose';
@@ -84,6 +84,7 @@ describe('catalog, stock and billing', () => {
   it('lets only one of two concurrent sales take the last units', async () => {
     const seeded = await seedDb();
     const token = await tokenFor('owner@dsm.test', 'Owner@123');
+    await openShift({ Authorization: `Bearer ${token}` }, seeded.branches.BPL.id);
     const products = await request(app).get('/api/v1/products').query({ q: 'DHT22' }).set('Authorization', `Bearer ${token}`);
     const stockItemId = products.body.items[0].stockItems[0].id as string;
     const locationId = seeded.branches.BPL.locations.FLOOR;
@@ -151,6 +152,7 @@ describe('catalog, stock and billing', () => {
     const seeded = await seedDb();
     const owner = { Authorization: `Bearer ${await tokenFor('owner@dsm.test', 'Owner@123')}` };
     const cashier = { Authorization: `Bearer ${await tokenFor('bpl.cashier@dsm.test', 'Cashier@123')}` };
+    await openShift(cashier, seeded.branches.BPL.id);
     const blocked = await request(app).patch('/api/v1/company').set(cashier).send({ settings: { bankDetails: 'Fake bank' } });
     expect(blocked.status).toBe(403);
     const bad = await request(app).patch('/api/v1/company').set(owner).send({ settings: { invoicePrefix: 'TOOLONG' } });
@@ -192,6 +194,14 @@ describe('catalog, stock and billing', () => {
     const auth = { Authorization: `Bearer ${token}` };
     const products = await request(app).get('/api/v1/products').query({ q: 'DHT22' }).set(auth);
     const item = products.body.items[0].stockItems[0];
+    const noShift = await request(app)
+      .post('/api/v1/pos/bills')
+      .set(auth)
+      .set('Idempotency-Key', 'no-shift-0001')
+      .send({ locationId: seeded.branches.BPL.locations.FLOOR, lines: [{ stockItemId: item.id, qty: 1 }], payments: [{ method: 'cash', amountPaise: 24900 }] });
+    expect(noShift.status).toBe(409);
+    expect(noShift.body.code).toBe('REGISTER_CLOSED');
+    await openShift(auth, seeded.branches.BPL.id);
     const preview = await request(app)
       .post('/api/v1/identifiers/resolve')
       .set(auth)
@@ -207,6 +217,15 @@ describe('catalog, stock and billing', () => {
     expect(first.status).toBe(201);
     expect(second.status).toBe(201);
     expect(second.body.number).toBe(first.body.number);
+    const otherCart = await request(app)
+      .post('/api/v1/pos/bills')
+      .set(auth)
+      .set('Idempotency-Key', key)
+      .send({ ...body, lines: [{ stockItemId: item.id, qty: 2 }] });
+    expect(otherCart.status).toBe(409);
+    expect(otherCart.body.code).toBe('IDEMPOTENCY_KEY_REUSED');
+    const broken = await request(app).post('/api/v1/pos/quote').set(auth).set('Content-Type', 'application/json').send('{"lines":');
+    expect(broken.status).toBe(400);
     expect(first.body.cgstPaise + first.body.sgstPaise).toBeGreaterThan(0);
     expect(first.body.igstPaise).toBe(0);
     const { Invoice } = await import('../src/modules/sales/model');
@@ -229,6 +248,7 @@ describe('catalog, stock and billing', () => {
     const seeded = await seedDb();
     const token = await tokenFor('owner@dsm.test', 'Owner@123');
     const auth = { Authorization: `Bearer ${token}` };
+    await openShift(auth, seeded.branches.BPL.id);
     const products = await request(app).get('/api/v1/products').query({ q: 'Arduino Uno' }).set(auth);
     const item = products.body.items[0].stockItems[0];
     const preview = await request(app)
@@ -264,6 +284,7 @@ describe('catalog, stock and billing', () => {
     const seeded = await seedDb();
     const token = await tokenFor('bpl.cashier@dsm.test', 'Cashier@123');
     const auth = { Authorization: `Bearer ${token}` };
+    await openShift(auth, seeded.branches.BPL.id);
     const products = await request(app).get('/api/v1/products').query({ q: 'DHT22' }).set(auth);
     const item = products.body.items[0].stockItems[0];
     const preview = await request(app)
@@ -289,6 +310,7 @@ describe('catalog, stock and billing', () => {
     const seeded = await seedDb();
     const token = await tokenFor('owner@dsm.test', 'Owner@123');
     const auth = { Authorization: `Bearer ${token}` };
+    await openShift(auth, seeded.branches.BPL.id);
     const products = await request(app).get('/api/v1/products').query({ q: 'DHT22' }).set(auth);
     const stockItemId = products.body.items[0].stockItems[0].id as string;
     const floor = seeded.branches.BPL.locations.FLOOR;
@@ -323,12 +345,13 @@ describe('catalog, stock and billing', () => {
     const seeded = await seedDb();
     const token = await tokenFor('owner@dsm.test', 'Owner@123');
     const auth = { Authorization: `Bearer ${token}` };
+    await openShift(auth, seeded.branches.BPL.id);
     const products = await request(app).get('/api/v1/products').query({ q: 'Multimeter' }).set(auth);
     const stockItemId = products.body.items[0].stockItems[0].id as string;
     const floor = seeded.branches.BPL.locations.FLOOR;
     const supplier = await request(app).post('/api/v1/ops/suppliers').set(auth).send({ name: 'Meter Supplier' });
     expect(supplier.status).toBe(201);
-    const receipt = await request(app).post('/api/v1/ops/receipts').set(auth).send({
+    const receipt = await request(app).post('/api/v1/ops/receipts').set(auth).set('Idempotency-Key', 'meter-receipt').send({
       locationId: floor,
       supplierId: supplier.body.id,
       lines: [{ stockItemId, qty: 1, unitCostPaise: 50000 }],
@@ -389,6 +412,7 @@ describe('catalog, stock and billing', () => {
     const seeded = await seedDb();
     const token = await tokenFor('owner@dsm.test', 'Owner@123');
     const auth = { Authorization: `Bearer ${token}` };
+    await openShift(auth, seeded.branches.BPL.id);
     const products = await request(app).get('/api/v1/products').query({ q: 'DHT22' }).set(auth);
     const item = products.body.items[0].stockItems[0];
     const floor = seeded.branches.BPL.locations.FLOOR;
@@ -432,6 +456,7 @@ describe('catalog, stock and billing', () => {
   it('does not save a new customer when their bill fails', async () => {
     const seeded = await seedDb();
     const auth = { Authorization: `Bearer ${await tokenFor('owner@dsm.test', 'Owner@123')}` };
+    await openShift(auth, seeded.branches.BPL.id);
     const products = await request(app).get('/api/v1/products').query({ q: 'DHT22' }).set(auth);
     const item = products.body.items[0].stockItems[0];
     const failed = await request(app).post('/api/v1/pos/bills').set(auth).set('Idempotency-Key', 'ghost-buyer').send({
@@ -449,6 +474,7 @@ describe('catalog, stock and billing', () => {
   it('stops a cashier guessing the manager PIN after five wrong tries', async () => {
     const seeded = await seedDb();
     const auth = { Authorization: `Bearer ${await tokenFor('bpl.cashier@dsm.test', 'Cashier@123')}` };
+    await openShift(auth, seeded.branches.BPL.id);
     const products = await request(app).get('/api/v1/products').query({ q: 'DHT22' }).set(auth);
     const item = products.body.items[0].stockItems[0];
     const base = { locationId: seeded.branches.BPL.locations.FLOOR, lines: [{ stockItemId: item.id, qty: 1 }], payments: [] };
@@ -465,6 +491,7 @@ describe('catalog, stock and billing', () => {
     const seeded = await seedDb();
     const cashier = await tokenFor('bpl.cashier@dsm.test', 'Cashier@123');
     const auth = { Authorization: `Bearer ${cashier}` };
+    await openShift(auth, seeded.branches.BPL.id);
     const products = await request(app).get('/api/v1/products').query({ q: 'DHT22' }).set(auth);
     const item = products.body.items[0].stockItems[0];
     const floor = seeded.branches.BPL.locations.FLOOR;

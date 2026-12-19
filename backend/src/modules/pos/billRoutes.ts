@@ -1,10 +1,12 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { AppError } from '../../core/errors';
 import { asyncHandler, requireActor, validate } from '../../core/http';
 import { withIdempotency } from '../../core/idempotency';
 import { P } from '../../core/permissions';
 import { requireAuth, requirePermission } from '../../middleware/auth';
 import { ensureBranchCash, ensureChart } from '../accounting/service';
+import { DeskRecord } from '../desk/model';
 import { getInvoice } from '../operations/service';
 import { objectIdSchema } from '../organization/schema';
 import { assertBranch } from '../../core/scope';
@@ -46,6 +48,10 @@ const billSchema = z.object({
 
 async function createBill(req: Request, res: Response): Promise<void> {
   const actor = requireActor(req);
+  const openShift = await DeskRecord.findOne({ companyId: actor.companyId, kind: 'shift', createdBy: actor.id, status: 'open' });
+  if (!openShift) {
+    throw new AppError('REGISTER_CLOSED', 'Open your register with the opening cash before billing.', 409);
+  }
   const location = await getLocation(actor, req.body.locationId);
   const branch = await getBranch(actor, location.branchId);
   await ensureChart(actor.companyId);

@@ -83,6 +83,14 @@ function assertCanReadRecord(actor: Actor, kind: string): void {
   throw new AppError('FORBIDDEN', 'You do not have permission to view this desk record.', 403);
 }
 
+function assertPromoPercent(data: Record<string, unknown> | undefined): void {
+  if (data?.percent == null || data.percent === '') return;
+  const percent = Number(data.percent);
+  if (!Number.isFinite(percent) || percent <= 0 || percent > 100) {
+    throw new AppError('VALIDATION', 'Percent off must be more than 0 and at most 100.', 400);
+  }
+}
+
 function view(row: DeskDoc) {
   return {
     id: String(row._id),
@@ -117,6 +125,7 @@ export async function createRecord(
   const title = input.kind === 'promo' ? input.title.trim().toUpperCase() : input.title.trim();
   if (title.length < 2) throw new AppError('VALIDATION', 'Give this record a name of at least 2 characters.', 400);
   if (input.kind === 'promo') {
+    assertPromoPercent(input.data);
     const exists = await DeskRecord.findOne({ companyId: actor.companyId, kind: 'promo', title });
     if (exists) throw new AppError('DUPLICATE', 'That promo code is already saved.', 409);
   }
@@ -208,6 +217,7 @@ export async function updateRecord(actor: Actor, id: string, input: { title?: st
   if (input.amountPaise != null && (!Number.isInteger(input.amountPaise) || input.amountPaise < 0)) {
     throw new AppError('VALIDATION', 'Amount must be a whole number of paise, 0 or more.', 400);
   }
+  if (row.kind === 'promo') assertPromoPercent(input.data);
   if (input.title) row.title = input.title.trim();
   if (input.status) row.status = input.status;
   if (input.amountPaise != null) row.amountPaise = input.amountPaise;
@@ -240,6 +250,7 @@ export async function shiftSummary(actor: Actor, id: string) {
   const owner = String(row.createdBy);
   const invoices = await Invoice.find({
     companyId: actor.companyId,
+    status: { $ne: 'cancelled' },
     $or: [
       { createdBy: row.createdBy, createdAt: { $gte: opened } },
       { 'payments.paidAt': { $gte: opened.toISOString() } },
@@ -530,6 +541,9 @@ export async function cancelInvoice(actor: Actor, id: string, reason: string) {
   if (invoice.lines.some((line) => (line.returnedQty ?? 0) > 0)) {
     throw new AppError('CONFLICT', 'This invoice has a return. Return the remaining items instead of cancelling it.', 409);
   }
+  const branch = await getBranch(actor, String(invoice.branchId));
+  await ensureChart(actor.companyId);
+  await ensureBranchCash(actor.companyId, branch.id, branch.code);
   await withTxn(async (session) => {
     const claimed = await Invoice.findOneAndUpdate(
       { _id: invoice._id, companyId: actor.companyId, status: { $ne: 'cancelled' }, 'lines.returnedQty': { $not: { $gt: 0 } } },
@@ -578,8 +592,40 @@ export async function cancelInvoice(actor: Actor, id: string, reason: string) {
         })),
       }, session);
     }
+    const collections = claimed.payments.filter((payment) => payment.collectedBy);
+    for (const [index, payment] of collections.entries()) {
+      const method = payment.method as 'cash' | 'upi' | 'card' | 'bank' | 'wallet';
+      const customerId = claimed.get('customerId') as mongoose.Types.ObjectId | null;
+      if (method === 'wallet' && customerId) {
+        await Customer.updateOne({ _id: customerId, companyId: actor.companyId }, { $inc: { walletPaise: payment.amountPaise } }, { session });
+      }
+      await postJournal({
+        companyId: actor.companyId,
+        branchId: branch.id,
+        sourceType: 'collection-cancel',
+        sourceId: `${String(invoice._id)}:${index}`,
+        date: new Date(),
+        lines: [
+          { accountId: await accountId(actor.companyId, 'RECEIVABLE', session), debitPaise: payment.amountPaise, creditPaise: 0, narration: `Cancel ${invoice.number}` },
+          { accountId: await accountId(actor.companyId, paymentAccountCode(method, branch.code), session), debitPaise: 0, creditPaise: payment.amountPaise, narration: `Refund ${invoice.number}` },
+        ],
+      }, session);
+    }
+    await writeAudit({
+      companyId: actor.companyId,
+      userId: actor.id,
+      actorName: actor.name,
+      role: actor.roleNames.join(', '),
+      branchId: branch.id,
+      action: 'cancel',
+      entity: 'invoice',
+      entityId: String(invoice._id),
+      reason,
+      before: { status: claimed.status, totalPaise: claimed.totalPaise, amountPaidPaise: claimed.amountPaidPaise },
+      after: { status: 'cancelled', refundedCollectionsPaise: collections.reduce((sum, payment) => sum + payment.amountPaise, 0) },
+    }, session);
   });
-  return { id: String(invoice._id), number: invoice.number, status: invoice.status };
+  return { id: String(invoice._id), number: invoice.number, status: 'cancelled' };
 }
 
 export async function queueNotice(actor: Actor, input: { channel: 'email' | 'sms'; to: string; subject: string; body: string; refId?: string }) {
@@ -765,7 +811,8 @@ export async function reports(actor: Actor, query: ReportQuery = {}) {
 export async function customerProfile(actor: Actor, id: string) {
   const customer = await Customer.findOne({ _id: id, companyId: actor.companyId });
   if (!customer) throw new AppError('NOT_FOUND', 'That customer does not exist.', 404);
-  const invoices = await Invoice.find({ companyId: actor.companyId, customerId: customer._id }).sort({ createdAt: -1 }).limit(50);
+  const branchFilter = actor.branchIds === 'all' ? {} : { branchId: { $in: actor.branchIds } };
+  const invoices = await Invoice.find({ companyId: actor.companyId, customerId: customer._id, ...branchFilter }).sort({ createdAt: -1 }).limit(50);
   const notes = await DeskRecord.find({ companyId: actor.companyId, kind: 'note', refId: id }).sort({ createdAt: -1 }).limit(30);
   return {
     id: String(customer._id),
@@ -782,11 +829,25 @@ export async function customerProfile(actor: Actor, id: string) {
   };
 }
 
-export async function updateCustomer(actor: Actor, id: string, input: { name?: string; email?: string; customerGroupId?: string; billingCity?: string }) {
+export async function updateCustomer(actor: Actor, id: string, input: { name?: string; phone?: string; email?: string; gstin?: string; customerGroupId?: string; billingCity?: string }) {
   const customer = await Customer.findOne({ _id: id, companyId: actor.companyId });
   if (!customer) throw new AppError('NOT_FOUND', 'That customer does not exist.', 404);
   if (input.name) customer.name = input.name;
+  if (input.phone != null) {
+    const nextPhone = input.phone.trim();
+    if (nextPhone && nextPhone !== customer.phone) {
+      const clash = await Customer.findOne({ phone: nextPhone, _id: { $ne: customer._id } });
+      if (clash) throw new AppError('DUPLICATE', 'Another customer already uses this phone number.', 409);
+    }
+    customer.phone = nextPhone || undefined;
+  }
   if (input.email != null) customer.email = input.email;
+  if (input.gstin != null) {
+    const nextGstin = input.gstin.trim().toUpperCase();
+    customer.gstin = nextGstin;
+    customer.stateCode = nextGstin ? nextGstin.slice(0, 2) : '';
+    customer.type = nextGstin ? 'business' : 'individual';
+  }
   if (input.customerGroupId != null) customer.customerGroupId = input.customerGroupId;
   if (input.billingCity != null) customer.billingCity = input.billingCity;
   await customer.save();

@@ -92,6 +92,16 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     return;
   }
 
+  const bodyError = typeof err === 'object' && err !== null && 'type' in err ? (err as { type: unknown }).type : null;
+  if (bodyError === 'entity.parse.failed') {
+    res.status(400).json({ code: 'VALIDATION', message: 'The request body is not valid JSON.' });
+    return;
+  }
+  if (bodyError === 'entity.too.large') {
+    res.status(413).json({ code: 'TOO_LARGE', message: 'The request is too large. Send less data at a time.' });
+    return;
+  }
+
   if (err instanceof AppError) {
     res.status(err.status).json({
       code: err.code,

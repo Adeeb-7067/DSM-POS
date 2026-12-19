@@ -23,3 +23,14 @@ export async function tokenFor(email: string, password: string): Promise<string>
   }
   return res.body.accessToken as string;
 }
+
+export async function openShift(auth: { Authorization: string }, branchId?: string): Promise<string> {
+  const res = await request(app)
+    .post('/api/v1/desk/records')
+    .set(auth)
+    .send({ kind: 'shift', title: 'Test register', amountPaise: 50_000, branchId });
+  if (res.status !== 201 && res.status !== 409) {
+    throw new Error(`Open shift failed: ${res.status} ${JSON.stringify(res.body)}`);
+  }
+  return (res.body.id as string) ?? '';
+}

@@ -193,12 +193,14 @@ export function Layout() {
           id="desk-nav"
           className={`fixed inset-y-0 left-0 z-50 flex h-full w-[248px] shrink-0 flex-col border-r border-white/10 bg-navy text-white transition-transform lg:static lg:translate-x-0 ${navOpen ? 'translate-x-0' : '-translate-x-full'}`}
         >
-          <button type="button" className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-lg text-slate-300 hover:bg-white/10 lg:hidden" aria-label="Close menu" onClick={() => setNavOpen(false)}>
-            <X size={16} />
-          </button>
           <div className="border-b border-white/10 px-4 py-3">
-            <div className="rounded-xl bg-white px-3 py-1.5">
-              <img src={company.data?.logoUrl || '/dsm-electro.png'} alt="DSM Electro" className="mx-auto h-9 w-auto object-contain" />
+            <div className="flex items-center gap-2">
+              <div className="flex-1 rounded-xl bg-white px-3 py-1.5">
+                <img src={company.data?.logoUrl || '/dsm-electro.png'} alt="DSM Electro" className="mx-auto h-9 w-auto object-contain" />
+              </div>
+              <button type="button" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-300 hover:bg-white/10 lg:hidden" aria-label="Close menu" onClick={() => setNavOpen(false)}>
+                <X size={16} />
+              </button>
             </div>
             <p className="mt-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">Retail desk</p>
           </div>

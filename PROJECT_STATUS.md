@@ -1,5 +1,7 @@
 # DSM Enterprise — project status
 
+> **Superseded on 19 Dec 2026.** The current audit is in [`docs/DSM_POS_SYSTEM_AUDIT.md`](docs/DSM_POS_SYSTEM_AUDIT.md), with the per-module status in [`docs/DSM_POS_MODULE_MATRIX.md`](docs/DSM_POS_MODULE_MATRIX.md) and the plan in [`docs/DSM_POS_IMPLEMENTATION_ROADMAP.md`](docs/DSM_POS_IMPLEMENTATION_ROADMAP.md). The text below is kept for history.
+
 Checked against the code on 11 Dec 2026.
 
 **Overall: about 40% of the specified operating system is built.**

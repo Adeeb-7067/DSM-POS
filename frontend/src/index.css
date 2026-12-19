@@ -190,12 +190,15 @@ main tbody tr:last-child td {
   #invoice-print,
   #invoice-print *,
   #product-label,
-  #product-label * {
+  #product-label *,
+  #label-sheet,
+  #label-sheet * {
     visibility: visible;
   }
   #receipt,
   #invoice-print,
-  #product-label {
+  #product-label,
+  #label-sheet {
     position: absolute;
     left: 0;
     top: 0;

@@ -672,7 +672,7 @@ export function CrmPage() {
   const profile = useQuery({
     queryKey: ['customer-profile', openId],
     enabled: Boolean(openId),
-    queryFn: () => api<{ name: string; phone: string; email: string; gstin: string; walletPaise: number; duePaise: number; invoices: Array<{ id: string; number: string; totalPaise: number; balancePaise: number }> }>(`/api/v1/desk/customers/${openId}`),
+    queryFn: () => api<{ name: string; phone: string; email: string; gstin: string; walletPaise: number; duePaise: number; invoices: Array<{ id: string; number: string; totalPaise: number; balancePaise: number; status: string }> }>(`/api/v1/desk/customers/${openId}`),
   });
   const client = useQueryClient();
   const desk = useDesk();
@@ -692,9 +692,11 @@ export function CrmPage() {
   });
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
   const [editEmail, setEditEmail] = useState('');
+  const [editGstin, setEditGstin] = useState('');
   const saveCustomer = useMutation({
-    mutationFn: () => api(`/api/v1/desk/customers/${openId}`, { method: 'PATCH', body: JSON.stringify({ name: editName.trim(), email: editEmail.trim() }) }),
+    mutationFn: () => api(`/api/v1/desk/customers/${openId}`, { method: 'PATCH', body: JSON.stringify({ name: editName.trim(), phone: editPhone.trim(), email: editEmail.trim(), gstin: editGstin.trim() }) }),
     onSuccess: async () => {
       setEditing(false);
       setWalletMsg({ ok: true, text: 'Customer saved.' });
@@ -741,7 +743,7 @@ export function CrmPage() {
         <section className="mt-4 surface p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-lg font-semibold">{profile.data.name}</p>
-            <Button variant="ghost" onClick={() => { setEditing((open) => !open); setEditName(profile.data?.name ?? ''); setEditEmail(profile.data?.email ?? ''); setWalletMsg(null); }}>{editing ? 'Cancel edit' : 'Edit customer'}</Button>
+            <Button variant="ghost" onClick={() => { setEditing((open) => !open); setEditName(profile.data?.name ?? ''); setEditPhone(profile.data?.phone ?? ''); setEditEmail(profile.data?.email ?? ''); setEditGstin(profile.data?.gstin ?? ''); setWalletMsg(null); }}>{editing ? 'Cancel edit' : 'Edit customer'}</Button>
           </div>
           <p className="text-sm text-ink/55">{profile.data.phone} · {profile.data.email || 'No email'} · {profile.data.gstin || 'No GSTIN'}</p>
           {editing ? (
@@ -754,7 +756,9 @@ export function CrmPage() {
               }}
             >
               <input className="rounded-lg border border-line px-3 py-2 text-sm" aria-label="Customer name" placeholder="Name" value={editName} onChange={(event) => setEditName(event.target.value)} />
+              <input className="rounded-lg border border-line px-3 py-2 text-sm" aria-label="Customer phone" placeholder="10-digit phone" value={editPhone} onChange={(event) => setEditPhone(event.target.value)} />
               <input className="rounded-lg border border-line px-3 py-2 text-sm" aria-label="Customer email" placeholder="Email" value={editEmail} onChange={(event) => setEditEmail(event.target.value)} />
+              <input className="rounded-lg border border-line px-3 py-2 text-sm uppercase" aria-label="Customer GSTIN" placeholder="GSTIN, optional" value={editGstin} onChange={(event) => setEditGstin(event.target.value)} />
               <Button type="submit" variant="orange" disabled={saveCustomer.isPending}>Save customer</Button>
             </form>
           ) : null}
@@ -772,7 +776,7 @@ export function CrmPage() {
           </div>
           {walletMsg ? <p className={`mt-2 text-sm ${walletMsg.ok ? 'text-emerald-700' : 'text-red-700'}`} role="status">{walletMsg.text}</p> : null}
           <p className="mt-4 font-semibold">Purchase history for {profile.data.name}</p>
-          {profile.data.invoices.map((row) => <p key={row.id} className="flex justify-between border-t border-line py-2 text-sm"><Link to={`/invoices/${row.id}`}>{row.number}</Link><MoneyText paise={row.totalPaise} /></p>)}
+          {profile.data.invoices.map((row) => <p key={row.id} className="flex justify-between border-t border-line py-2 text-sm"><Link to={`/invoices/${row.id}`}>{row.number}</Link><span className={row.status === 'cancelled' ? 'text-mute' : undefined}><MoneyText paise={row.totalPaise} />{row.status === 'cancelled' ? ' · Cancelled' : row.balancePaise ? <> · <MoneyText paise={row.balancePaise} /> due</> : null}</span></p>)}
           {profile.data.invoices.length === 0 ? <p className="py-2 text-sm text-ink/45">No bills yet.</p> : null}
         </section>
       ) : null}

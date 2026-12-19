@@ -786,7 +786,12 @@ export function PosPage() {
           </div>
           <div className="mt-3 flex min-h-0 flex-1 flex-col overflow-hidden surface">
             <div className="flex items-center justify-between border-b border-line px-4 py-3">
-              <p className="font-semibold">Cart ({lines.length} {lines.length === 1 ? 'line' : 'lines'} · {lines.reduce((sum, line) => sum + line.qty, 0)} units)</p>
+              <p className="font-semibold">
+                {(() => {
+                  const units = lines.reduce((sum, line) => sum + line.qty, 0);
+                  return `Cart (${lines.length} ${lines.length === 1 ? 'line' : 'lines'} · ${units} ${units === 1 ? 'unit' : 'units'})`;
+                })()}
+              </p>
               <button
                 type="button"
                 className="text-sm font-semibold text-red-600"
@@ -1000,7 +1005,7 @@ export function PosPage() {
             <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={split} onChange={(event) => { setSplit(event.target.checked); if (event.target.checked) setCredit(false); }} /> Split payment</label>
             {split ? (
               <div className="mt-2 grid grid-cols-2 gap-2">
-                <select className="rounded-lg border border-line px-2 py-2 text-sm" value={splitMethod} onChange={(event) => setSplitMethod(event.target.value as 'cash' | 'upi' | 'card')}>
+                <select className="rounded-lg border border-line px-2 py-2 text-sm" aria-label="Second payment method" value={splitMethod} onChange={(event) => setSplitMethod(event.target.value as 'cash' | 'upi' | 'card')}>
                   <option value="cash">Cash</option>
                   <option value="upi">UPI</option>
                   <option value="card">Card</option>

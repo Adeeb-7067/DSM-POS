@@ -249,7 +249,7 @@ function ProductPanel({ product, item }: { product: ProductRow; item: StockItem 
   });
   return (
     <aside className="surface flex flex-wrap items-start gap-4 p-4">
-      <div className="min-w-[16rem] flex-1">
+      <div className="min-w-[16rem] max-w-full flex-1">
         {product.imageUrl ? <img src={product.imageUrl} alt={product.name} className="mb-3 h-28 w-28 rounded-xl object-cover" /> : null}
         <div className="flex items-start justify-between gap-2">
           <div>
@@ -272,10 +272,10 @@ function ProductPanel({ product, item }: { product: ProductRow; item: StockItem 
         {can(user, 'product.product.manage') ? (
           <div className="mt-4 grid max-w-md gap-2">
             <div className="grid grid-cols-2 gap-2">
-              <input className="w-full rounded-lg border border-line px-3 py-2 text-sm" aria-label="New MRP" placeholder="New MRP ₹" value={mrp} onChange={(event) => setMrp(event.target.value)} />
-              <input className="w-full rounded-lg border border-line px-3 py-2 text-sm" aria-label="New selling price" placeholder="New selling price ₹" value={price} onChange={(event) => setPrice(event.target.value)} />
+              <input className="w-full min-w-0 rounded-lg border border-line px-3 py-2 text-sm" aria-label="New MRP" placeholder="New MRP ₹" value={mrp} onChange={(event) => setMrp(event.target.value)} />
+              <input className="w-full min-w-0 rounded-lg border border-line px-3 py-2 text-sm" aria-label="New selling price" placeholder="New selling price ₹" value={price} onChange={(event) => setPrice(event.target.value)} />
             </div>
-            <input className="w-full rounded-lg border border-line px-3 py-2 text-sm" aria-label="Reason for price change" value={reason} onChange={(event) => setReason(event.target.value)} />
+            <input className="w-full min-w-0 rounded-lg border border-line px-3 py-2 text-sm" aria-label="Reason for price change" value={reason} onChange={(event) => setReason(event.target.value)} />
             {priceError ? <p className="text-sm text-red-700">{priceError}</p> : null}
             <Button variant="ghost" className="w-full" onClick={() => savePrice.mutate()} disabled={savePrice.isPending}>Update price</Button>
             <form
@@ -284,10 +284,10 @@ function ProductPanel({ product, item }: { product: ProductRow; item: StockItem 
             >
               <p className="mb-2 text-sm font-semibold">Add a variant of {product.name}</p>
               <div className="grid grid-cols-2 gap-2">
-                <input className="rounded-lg border border-line px-2 py-2 text-sm" aria-label="Variant SKU" placeholder="SKU" value={variant.sku} onChange={(event) => setVariant({ ...variant, sku: event.target.value })} />
-                <input className="rounded-lg border border-line px-2 py-2 text-sm" aria-label="Variant name" placeholder="Variant, e.g. Blue / 10k" value={variant.name} onChange={(event) => setVariant({ ...variant, name: event.target.value })} />
-                <input className="rounded-lg border border-line px-2 py-2 text-sm" aria-label="Variant MRP" placeholder="MRP ₹" value={variant.mrp} onChange={(event) => setVariant({ ...variant, mrp: event.target.value })} />
-                <input className="rounded-lg border border-line px-2 py-2 text-sm" aria-label="Variant selling price" placeholder="Selling price ₹" value={variant.price} onChange={(event) => setVariant({ ...variant, price: event.target.value })} />
+                <input className="min-w-0 rounded-lg border border-line px-2 py-2 text-sm" aria-label="Variant SKU" placeholder="SKU" value={variant.sku} onChange={(event) => setVariant({ ...variant, sku: event.target.value })} />
+                <input className="min-w-0 rounded-lg border border-line px-2 py-2 text-sm" aria-label="Variant name" placeholder="Variant, e.g. Blue / 10k" value={variant.name} onChange={(event) => setVariant({ ...variant, name: event.target.value })} />
+                <input className="min-w-0 rounded-lg border border-line px-2 py-2 text-sm" aria-label="Variant MRP" placeholder="MRP ₹" value={variant.mrp} onChange={(event) => setVariant({ ...variant, mrp: event.target.value })} />
+                <input className="min-w-0 rounded-lg border border-line px-2 py-2 text-sm" aria-label="Variant selling price" placeholder="Selling price ₹" value={variant.price} onChange={(event) => setVariant({ ...variant, price: event.target.value })} />
               </div>
               <Button type="submit" variant="ghost" className="mt-2 w-full" disabled={saveVariant.isPending}>Add variant</Button>
               {variantMsg ? <p className={`mt-2 text-sm ${variantMsg.ok ? 'text-emerald-700' : 'text-red-700'}`} role="status">{variantMsg.text}</p> : null}
@@ -307,11 +307,11 @@ function ProductPanel({ product, item }: { product: ProductRow; item: StockItem 
                 </div>
               ))}
               <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_72px_auto]">
-                <select className="rounded-lg border border-line px-2 py-2 text-sm" value={kitPartId} onChange={(event) => setKitPartId(event.target.value)}>
+                <select className="min-w-0 rounded-lg border border-line px-2 py-2 text-sm" value={kitPartId} onChange={(event) => setKitPartId(event.target.value)}>
                   <option value="">Component SKU</option>
                   {kitOptions.map((row) => <option key={row.id} value={row.id}>{row.label}</option>)}
                 </select>
-                <input className="rounded-lg border border-line px-2 py-2 text-sm" value={kitPartQty} onChange={(event) => setKitPartQty(event.target.value)} />
+                <input className="min-w-0 rounded-lg border border-line px-2 py-2 text-sm" value={kitPartQty} onChange={(event) => setKitPartQty(event.target.value)} />
                 <Button
                   type="button"
                   variant="ghost"

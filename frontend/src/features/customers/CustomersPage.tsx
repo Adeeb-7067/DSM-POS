@@ -42,7 +42,7 @@ export function CustomersPage() {
     queryKey: ['customer-history', openId],
     enabled: Boolean(openId),
     queryFn: () =>
-      api<{ items: Array<{ id: string; number: string; totalPaise: number; balancePaise: number }> }>(
+      api<{ items: Array<{ id: string; number: string; totalPaise: number; balancePaise: number; status: string }> }>(
         `/api/v1/ops/customers/${openId}/history`,
       ),
   });
@@ -135,15 +135,15 @@ export function CustomersPage() {
       ) : null}
       {openId ? (
         <div className="surface mb-4 p-4 text-sm">
-          <p className="font-semibold">Purchase history</p>
+          <p className="font-semibold">Purchase history for {items.find((customer) => customer.id === openId)?.name ?? 'this customer'}</p>
           {(history.data?.items ?? []).map((row) => (
             <p key={row.id} className="flex justify-between border-t border-line py-2">
               <Link className="font-semibold text-orange" to={`/invoices/${row.id}`}>
                 {row.number}
               </Link>
-              <span>
+              <span className={row.status === 'cancelled' ? 'text-mute line-through' : undefined}>
                 <MoneyText paise={row.totalPaise} />
-                {row.balancePaise ? ' due' : ''}
+                {row.status === 'cancelled' ? <span className="ml-2 no-underline">Cancelled</span> : row.balancePaise ? <> · <MoneyText paise={row.balancePaise} /> due</> : null}
               </span>
             </p>
           ))}

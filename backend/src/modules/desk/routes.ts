@@ -8,6 +8,8 @@ import { readReportQuery } from '../../core/reportScope';
 import { idParamsSchema, objectIdSchema } from '../organization/schema';
 import * as desk from './service';
 
+const recordData = z.record(z.unknown()).refine((value) => JSON.stringify(value).length <= 64_000, 'Record details are too long. Keep them under 64 KB.');
+
 const recordBody = z.object({
   kind: z.string().trim().min(2).max(40),
   title: z.string().trim().min(2).max(160),
@@ -15,7 +17,7 @@ const recordBody = z.object({
   amountPaise: z.number().int().optional(),
   refId: z.string().trim().max(40).optional(),
   branchId: objectIdSchema.optional(),
-  data: z.record(z.unknown()).optional(),
+  data: recordData.optional(),
 });
 
 export const deskRoutes = Router();
@@ -35,7 +37,7 @@ deskRoutes.patch('/records/:id', requirePermission(P.branchView), validate({ par
   title: z.string().trim().min(2).max(160).optional(),
   status: z.string().trim().max(40).optional(),
   amountPaise: z.number().int().optional(),
-  data: z.record(z.unknown()).optional(),
+  data: recordData.optional(),
 }) }), asyncHandler(async (req: Request, res: Response) => {
   res.json(await desk.updateRecord(requireActor(req), String(req.params.id), req.body));
 }));
@@ -125,7 +127,12 @@ deskRoutes.patch('/customers/:id', requirePermission(P.customerManage), validate
   params: idParamsSchema,
   body: z.object({
     name: z.string().trim().min(1).max(120).optional(),
-    email: z.string().trim().max(120).optional(),
+    phone: z.preprocess(
+      (value) => (typeof value === 'string' ? value.replace(/[\s-]/g, '').replace(/^(\+?91|0)(?=\d{10}$)/, '') : value),
+      z.string().refine((v) => v === '' || /^[6-9]\d{9}$/.test(v), 'Phone must be a 10-digit mobile number.'),
+    ).optional(),
+    email: z.string().trim().max(120).refine((v) => v === '' || z.string().email().safeParse(v).success, 'Enter a valid email address, like name@example.com.').optional(),
+    gstin: z.string().trim().toUpperCase().refine((v) => v === '' || /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(v), 'Enter a valid 15-character GSTIN.').optional(),
     customerGroupId: z.string().trim().max(40).optional(),
     billingCity: z.string().trim().max(80).optional(),
   }),

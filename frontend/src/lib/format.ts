@@ -13,6 +13,7 @@ export function formatIst(date = new Date()): string {
 }
 
 const LABELS: Record<string, string> = {
+  upi: 'UPI',
   partially_paid: 'Partly paid',
   in_transit: 'In transit',
   sale_return: 'Customer return',

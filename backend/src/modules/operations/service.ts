@@ -123,6 +123,7 @@ export async function receiveGoods(
     supplierBill?: string;
     lines: Array<{ stockItemId: string; qty: number; unitCostPaise: number }>;
   },
+  existing?: ClientSession,
 ) {
   if (input.lines.length === 0) throw new AppError('VALIDATION', 'Add at least one item to receive.', 400);
   const location = await getLocation(actor, input.locationId);
@@ -133,7 +134,7 @@ export async function receiveGoods(
   await ensureChart(actor.companyId);
   await ensureBranchCash(actor.companyId, branch.id, branch.code);
 
-  return withTxn(async (session) => {
+  return inTxn(existing, async (session) => {
     const receiptId = new mongoose.Types.ObjectId();
     const number = formatDocNumber('GRN', branch.code, financialYearLabel(), await nextSequence(counterKey('grn', branch.gstin), session));
     const prepared = [];
@@ -384,6 +385,7 @@ export async function listTransfers(actor: Actor) {
 export async function dispatchTransfer(
   actor: Actor,
   input: { fromLocationId: string; toLocationId: string; lines: Array<{ stockItemId: string; qty: number }> },
+  existing?: ClientSession,
 ) {
   if (input.fromLocationId === input.toLocationId) throw new AppError('VALIDATION', 'Choose two different locations.', 400);
   if (input.lines.length === 0) throw new AppError('VALIDATION', 'Add at least one item to transfer.', 400);
@@ -395,7 +397,7 @@ export async function dispatchTransfer(
   if (!toBranchDoc) throw new AppError('NOT_FOUND', 'The destination branch does not exist.', 404);
   const toBranch = { name: toBranchDoc.name };
 
-  return withTxn(async (session) => {
+  return inTxn(existing, async (session) => {
     const transferId = new mongoose.Types.ObjectId();
     const number = formatDocNumber('TR', fromBranch.code, financialYearLabel(), await nextSequence(counterKey('transfer', fromBranch.gstin), session));
     const lines = [];
@@ -601,6 +603,7 @@ export async function returnSale(
     }
     invoice.lines = lines;
     invoice.balancePaise = invoice.balancePaise - againstDue;
+    if (againstDue > 0 && invoice.balancePaise === 0) invoice.status = 'paid';
     invoice.markModified('lines');
     await invoice.save({ session });
 
@@ -661,8 +664,11 @@ export async function returnSale(
     await postJournal({ companyId: actor.companyId, branchId: branch.id, sourceType: 'creditNote', sourceId: String(noteId), date: new Date(), lines: journal }, session);
     return { id: String(noteId), number, totalPaise, refundCashPaise: refundCash };
   };
-  if (existing) return run(existing);
-  return withTxn(run);
+  return inTxn(existing, run);
+}
+
+function inTxn<T>(existing: ClientSession | undefined, run: (session: ClientSession) => Promise<T>): Promise<T> {
+  return existing ? run(existing) : withTxn(run);
 }
 
 export async function exchangeSale(
@@ -678,17 +684,21 @@ export async function exchangeSale(
   session: ClientSession,
 ) {
   const { quoteBill, completeBill } = await import('../pos/billing');
-  const quoted = await quoteBill(actor, { locationId: input.locationId, lines: input.newLines, payments: [] });
   const invoice = await Invoice.findOne({ _id: input.invoiceId, companyId: actor.companyId }).session(session);
   if (!invoice) throw new AppError('NOT_FOUND', 'That invoice does not exist.', 404);
+  const customer = invoice.customerPhone
+    ? { customerPhone: invoice.customerPhone, customerName: invoice.customerName, customerGstin: invoice.customerGstin || undefined }
+    : {};
+  const quoted = await quoteBill(actor, { locationId: input.locationId, lines: input.newLines, payments: [], ...customer });
   let returnPaise = 0;
   for (const request of input.lines) {
     const line = invoice.lines.find((row) => row.stockItemId === request.stockItemId);
     if (!line) throw new AppError('VALIDATION', 'That item is not on this bill.', 400);
     returnPaise += Math.round((line.lineTotalPaise * request.qty) / line.qty);
   }
-  const apply = Math.min(returnPaise, quoted.totalPaise);
-  const refundPaise = returnPaise - apply;
+  const credit = returnPaise - Math.min(invoice.balancePaise, returnPaise);
+  const apply = Math.min(credit, quoted.totalPaise);
+  const refundPaise = credit - apply;
   const collectPaise = quoted.totalPaise - apply;
   const note = await returnSale(actor, { invoiceId: input.invoiceId, lines: input.lines, reason: input.reason }, session, {
     exchangePaise: apply,
@@ -701,12 +711,13 @@ export async function exchangeSale(
     locationId: input.locationId,
     lines: input.newLines,
     payments,
+    ...customer,
     note: `Exchange against ${note.number}`,
   }, session, { ip: null });
   return { creditNote: note, invoice: bill.body, collectPaise, refundPaise };
 }
 
-export async function collectDue(actor: Actor, invoiceId: string, input: { method: 'cash' | 'upi' | 'card' | 'wallet'; amountPaise: number; reference?: string }) {
+export async function collectDue(actor: Actor, invoiceId: string, input: { method: 'cash' | 'upi' | 'card' | 'wallet'; amountPaise: number; reference?: string }, existing?: ClientSession) {
   if (!Number.isInteger(input.amountPaise) || input.amountPaise < 1) throw new AppError('VALIDATION', 'Enter the amount received.', 400);
   const invoice = await Invoice.findOne({ _id: invoiceId, companyId: actor.companyId });
   if (!invoice) throw new AppError('NOT_FOUND', 'That invoice does not exist.', 404);
@@ -715,7 +726,7 @@ export async function collectDue(actor: Actor, invoiceId: string, input: { metho
   const branch = await getBranch(actor, String(invoice.branchId));
   await ensureChart(actor.companyId);
   await ensureBranchCash(actor.companyId, branch.id, branch.code);
-  return withTxn(async (session) => {
+  return inTxn(existing, async (session) => {
     const fresh = await Invoice.findOne({ _id: invoice._id, balancePaise: { $gte: input.amountPaise } }).session(session);
     if (!fresh) throw new AppError('CONFLICT', 'The due amount changed. Reload and try again.', 409);
     if (input.method === 'wallet') {
@@ -961,6 +972,7 @@ export async function customerHistory(actor: Actor, customerId: string) {
       number: row.number,
       totalPaise: row.totalPaise,
       balancePaise: row.balancePaise,
+      status: row.status,
       createdAt: row.createdAt,
     })),
   };

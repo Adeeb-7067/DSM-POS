@@ -121,6 +121,9 @@ async function priceCart(actor: Actor, input: BillInput, customer: CustomerSnap 
     });
     if (!promo) throw new AppError('NOT_FOUND', 'That promo code is not active.', 404);
     const percent = Number((promo.data as { percent?: number } | undefined)?.percent ?? 0);
+    if (!Number.isFinite(percent) || percent < 0 || percent > 100) {
+      throw new AppError('VALIDATION', 'This promo code has an invalid percent off. Ask a manager to correct it.', 400);
+    }
     discount += percent > 0 ? Math.round((grossTotal * percent) / 100) : promo.amountPaise;
   }
   if (discount > grossTotal) discount = grossTotal;

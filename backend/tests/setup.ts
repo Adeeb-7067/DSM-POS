@@ -8,6 +8,7 @@ import { resetLoginRateLimits } from '../src/middleware/rateLimit';
 beforeAll(async () => {
   if (mongoose.connection.readyState === 1) return;
   const uri = readFileSync(path.resolve(process.cwd(), 'tests/.mongo-uri'), 'utf8').trim();
+  if (new URL(uri).pathname !== '/dsm_pos_test') throw new Error('Refusing to connect: tests may only use dsm_pos_test.');
   process.env.MONGODB_URI = uri;
   await mongoose.connect(uri);
 });

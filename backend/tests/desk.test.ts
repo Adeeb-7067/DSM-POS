@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { app } from '../src/app';
 import { Invoice } from '../src/modules/sales/model';
 import { CreditNote } from '../src/modules/operations/model';
-import { seedDb, tokenFor } from './helpers';
+import { openShift, seedDb, tokenFor } from './helpers';
 
 describe('desk records', () => {
   it('keeps promo codes unique and allows only one open register', async () => {
@@ -21,6 +21,20 @@ describe('desk records', () => {
     expect(promo.body.title).toBe('SAVE10');
     const again = await request(app).post('/api/v1/desk/records').set(auth).send({ kind: 'promo', title: 'SAVE10', data: { percent: 10 } });
     expect(again.status).toBe(409);
+    const tooBig = await request(app).post('/api/v1/desk/records').set(auth).send({ kind: 'promo', title: 'QA150', data: { percent: 150 } });
+    expect(tooBig.status).toBe(400);
+    const raised = await request(app).patch(`/api/v1/desk/records/${promo.body.id}`).set(auth).send({ data: { percent: 150 } });
+    expect(raised.status).toBe(400);
+    const customer = await request(app).post('/api/v1/customers').set(auth).send({ name: 'Email Check', phone: '9876512345' });
+    expect(customer.status).toBe(201);
+    const badEmail = await request(app).patch(`/api/v1/desk/customers/${customer.body.id}`).set(auth).send({ email: 'not-an-email' });
+    expect(badEmail.status).toBe(400);
+    const goodEmail = await request(app).patch(`/api/v1/desk/customers/${customer.body.id}`).set(auth).send({ email: 'buyer@example.com', phone: '+91 98765 54321', gstin: '23AABCU9603R1ZM' });
+    expect(goodEmail.status).toBe(200);
+    expect(goodEmail.body.phone).toBe('9876554321');
+    expect(goodEmail.body.gstin).toBe('23AABCU9603R1ZM');
+    const bloated = await request(app).post('/api/v1/desk/records').set(auth).send({ kind: 'note', title: 'Big note', data: { text: 'x'.repeat(70_000) } });
+    expect(bloated.status).toBe(400);
     const shift = await request(app).post('/api/v1/desk/records').set(auth).send({ kind: 'shift', title: 'Counter 1', amountPaise: 50000 });
     expect(shift.status).toBe(201);
     const second = await request(app).post('/api/v1/desk/records').set(auth).send({ kind: 'shift', title: 'Counter 2', amountPaise: 10000 });
@@ -31,6 +45,7 @@ describe('desk records', () => {
     const seeded = await seedDb();
     const owner = await tokenFor('owner@dsm.test', 'Owner@123');
     const ownerAuth = { Authorization: `Bearer ${owner}` };
+    await openShift(ownerAuth, seeded.branches.BPL.id);
     await request(app).post('/api/v1/desk/records').set(ownerAuth).send({ kind: 'promo', title: 'SAVE10', data: { percent: 10 } });
     const products = await request(app).get('/api/v1/products').query({ q: 'DHT22' }).set(ownerAuth);
     const item = products.body.items[0].stockItems[0];

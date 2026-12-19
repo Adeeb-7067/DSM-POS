@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import mongoose, { type ClientSession } from 'mongoose';
 import type { Request } from 'express';
 import { AppError } from './errors';
@@ -10,6 +11,7 @@ const idempotencySchema = new mongoose.Schema(
     userId: { type: mongoose.Schema.Types.ObjectId, required: true },
     method: { type: String, required: true },
     path: { type: String, required: true },
+    bodyHash: { type: String, default: null },
     status: { type: String, enum: ['pending', 'completed'], required: true },
     statusCode: { type: Number, default: null },
     responseBody: { type: mongoose.Schema.Types.Mixed, default: null },
@@ -25,6 +27,7 @@ interface IdempotencyDoc {
   userId: mongoose.Types.ObjectId;
   method: string;
   path: string;
+  bodyHash: string | null;
   status: 'pending' | 'completed';
   statusCode: number | null;
   responseBody: unknown;
@@ -89,6 +92,7 @@ export async function withIdempotency(
   const key = readKey(req);
   const method = req.method;
   const path = req.originalUrl.split('?')[0] ?? req.path;
+  const bodyHash = createHash('sha256').update(JSON.stringify(req.body ?? null)).digest('hex');
 
   const claim = async (): Promise<'fresh' | IdempotencyDoc> => {
     try {
@@ -98,6 +102,7 @@ export async function withIdempotency(
         userId: actor.id,
         method,
         path,
+        bodyHash,
         status: 'pending',
         createdAt: new Date(),
       });
@@ -107,7 +112,7 @@ export async function withIdempotency(
       if (!duplicate) throw err;
       const existing = await IdempotencyKey.findOne({ key, companyId: actor.companyId });
       if (!existing) return claim();
-      if (String(existing.userId) !== actor.id || existing.method !== method || existing.path !== path) {
+      if (String(existing.userId) !== actor.id || existing.method !== method || existing.path !== path || (existing.bodyHash && existing.bodyHash !== bodyHash)) {
         throw new AppError(
           'IDEMPOTENCY_KEY_REUSED',
           'This Idempotency-Key was already used for a different action. Start again so you do not replay the wrong bill.',
